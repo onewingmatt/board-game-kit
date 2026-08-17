@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    container_name: board-game-kit
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./data:/app/data   # SQLite file survives rebuilds

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+*.log
+.DS_Store
+# Physical-board reference photos are copyrighted and 20MB+ — NEVER commit
+# them. Commit only extracted layouts (board-*.json) and the tools.
+data/refs/

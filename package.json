@@ -1,0 +1,33 @@
+{
+  "name": "board-game-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Starter skeleton for real-time multiplayer web board games. Fork this, replace the demo engine + client with your game.",
+  "scripts": {
+    "dev": "tsx watch server/index.ts",
+    "start": "tsx server/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "flow": "node test/flow.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.0",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.2",
+    "socket.io-client": "^4.8.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.0.3": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true
+  }
+}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>board-game-kit</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #14161a; color: #e8e8e8;
+      margin: 0; display: flex; justify-content: center; padding: 2rem;
+    }
+    .app { width: min(720px, 100%); }
+    h1 { font-size: 1.4rem; letter-spacing: 0.02em; }
+    .card {
+      background: #1e2229; border: 1px solid #2c313a; border-radius: 10px;
+      padding: 1rem; margin-bottom: 1rem;
+    }
+    input, button { font: inherit; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #39414d; background: #232830; color: #eee; }
+    button { cursor: pointer; background: #2f6fed; border-color: #2f6fed; font-weight: 600; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+    .code { font-family: ui-monospace, monospace; letter-spacing: 0.15em; font-size: 1.1rem; }
+    .players { list-style: none; padding: 0; margin: 0; }
+    .players li { padding: 0.35rem 0; border-bottom: 1px dashed #2c313a; }
+    .players .you { color: #7fd1ff; font-weight: 600; }
+    .log { max-height: 220px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+    .log div { padding: 0.15rem 0; }
+    .muted { color: #8b93a1; font-size: 0.85rem; }
+    .hidden { display: none; }
+    #toast { background: #3a2a2a; border: 1px solid #713f3f; border-radius: 8px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>board-game-kit <span class="muted">— demo lobby</span></h1>
+
+    <div id="toast" class="hidden"></div>
+
+    <!-- lobby screen -->
+    <div id="screen-lobby">
+      <div class="card">
+        <div class="row">
+          <input id="player-name" placeholder="Your name" value="Player 1" />
+        </div>
+        <div class="row">
+          <button id="btn-create">Create room</button>
+        </div>
+        <div class="row">
+          <input id="join-code" placeholder="Room code" class="code" style="width: 9ch; text-transform: uppercase" />
+          <button id="btn-join">Join</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- room screen -->
+    <div id="screen-room" class="hidden">
+      <div class="card">
+        <div class="row">
+          <span>Room <span id="room-code" class="code"></span></span>
+          <span class="muted" id="room-count"></span>
+          <button id="btn-copy">Copy link</button>
+          <button id="btn-leave">Leave</button>
+        </div>
+        <div class="row"><button id="btn-start">Start game</button></div>
+        <ul id="player-list" class="players"></ul>
+      </div>
+      <div class="card">
+        <div class="muted" style="margin-bottom: 0.5rem">How reconnection works: your token is saved to localStorage. Refresh the page and you'll rejoin automatically.</div>
+      </div>
+    </div>
+
+    <!-- game screen -->
+    <div id="screen-game" class="hidden">
+      <div class="card">
+        <div class="row">
+          <div>
+            <div id="game-turn" style="font-weight: 600"></div>
+            <div class="muted" id="game-scores"></div>
+          </div>
+          <button id="btn-end-turn" style="margin-left: auto">End turn</button>
+        </div>
+        <div id="game-log" class="log"></div>
+        <div class="row" style="margin-top: 0.75rem">
+          <button id="btn-again" class="hidden">Play again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
