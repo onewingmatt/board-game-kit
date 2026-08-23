@@ -1,38 +1,49 @@
 import type { SchadenfreudeState, Rng, Card } from './types.js'
-import { SUITS, RANKS, POINT_VALUES } from './types.js'
+import { SUITS, SUIT_RANKS, WILD_RANKS, WILD } from './types.js'
 
 export function cardPoints(card: Card): number {
-  return POINT_VALUES[card.rank]
+  if (card.rank === 10 || card.rank === 0) return card.rank // wilds worth 0 and 10
+  return card.rank
 }
 
 export function buildDeck(): Card[] {
   const deck: Card[] = []
   for (const suit of SUITS) {
-    for (const rank of RANKS) {
-      deck.push({ suit, rank })
-    }
+    for (const rank of SUIT_RANKS) deck.push({ suit, rank })
   }
+  for (const rank of WILD_RANKS) deck.push({ suit: WILD, rank }) // wild 0 and wild 10
   return deck
 }
 
-export function newGame(players: string[], rng: Rng): SchadenfreudeState {
-  const deck = buildDeck()
-  const shuffled = [...deck]
-  for (let i = shuffled.length - 1; i > 0; i--) {
+function shuffle<T>(arr: readonly T[], rng: Rng): T[] {
+  const a = [...arr]
+  for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
-    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+    ;[a[i], a[j]] = [a[j], a[i]]
   }
-  const cardsPerPlayer = Math.floor(40 / players.length)
+  return a
+}
+
+// Deal evenly; any leftover cards are set aside face-down (out of the game).
+function deal(players: string[], rng: Rng): { hands: Record<string, Card[]>; piles: Record<string, Card[]> } {
+  const deck = shuffle(buildDeck(), rng)
+  const cardsPerPlayer = Math.floor(deck.length / players.length)
   const hands: Record<string, Card[]> = {}
   const piles: Record<string, Card[]> = {}
-  const scores: Record<string, number> = {}
   let index = 0
   for (const p of players) {
-    hands[p] = shuffled.slice(index, index + cardsPerPlayer)
+    hands[p] = deck.slice(index, index + cardsPerPlayer)
     index += cardsPerPlayer
     piles[p] = []
-    scores[p] = 0
   }
+  // leftover deck.length - index cards are set aside, never dealt
+  return { hands, piles }
+}
+
+export function newGame(players: string[], rng: Rng): SchadenfreudeState {
+  const { hands, piles } = deal(players, rng)
+  const scores: Record<string, number> = {}
+  for (const p of players) scores[p] = 0
   const state: SchadenfreudeState = {
     players: [...players],
     scores,
@@ -54,21 +65,7 @@ export function newGame(players: string[], rng: Rng): SchadenfreudeState {
 
 export function dealNextHand(s: SchadenfreudeState, rng: Rng): SchadenfreudeState {
   if (s.phase !== 'hand_over') return s
-  const deck = buildDeck()
-  const shuffled = [...deck]
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-  }
-  const cardsPerPlayer = Math.floor(40 / s.players.length)
-  const hands: Record<string, Card[]> = {}
-  const piles: Record<string, Card[]> = {}
-  let index = 0
-  for (const p of s.players) {
-    hands[p] = shuffled.slice(index, index + cardsPerPlayer)
-    index += cardsPerPlayer
-    piles[p] = []
-  }
+  const { hands, piles } = deal(s.players, rng)
   return {
     ...s,
     hands,

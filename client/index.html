@@ -37,7 +37,12 @@
   .s0 .r, .s0 .g { color: #1f7a61; } .s1 .r, .s1 .g { color: #b33a4a; } .s2 .r, .s2 .g { color: #2a5fb0; } .s3 .r, .s3 .g { color: #7a4fa8; }
   .card.bomb { background: linear-gradient(180deg, #f6e6dc 0%, #ecd0c2 100%); border-color: #c98070; }
   .card.bomb .r { color: #b33a4a; }
-  .card.bomb::after { content: '−3'; position: absolute; top: 4px; right: 5px; font-size: 8px; font-weight: 700; color: #b33a4a; background: rgba(179,58,74,0.14); padding: 1px 4px; border-radius: 4px; }
+  .card.bomb::after { content: '−'; position: absolute; top: 2px; right: 5px; font-size: 9px; font-weight: 700; color: #b33a4a; background: rgba(179,58,74,0.14); padding: 1px 4px; border-radius: 4px; }
+  .card.is-wild { background: linear-gradient(180deg, #f0e9fc 0%, #e2d7f5 100%); border-color: #b49ae0; }
+  .card.is-wild .r { color: #7a4fa8; }
+  .card.is-wild .g { color: #7a4fa8; }
+  .card.is-wild .suit-bar { background: #7a4fa8; }
+  .card.is-wild::after { content: 'wild'; position: absolute; top: 2px; right: 5px; font-size: 7px; font-weight: 700; letter-spacing: 0.04em; color: #7a4fa8; background: rgba(122,79,168,0.12); padding: 1px 4px; border-radius: 4px; }
   .hand .card { cursor: pointer; transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s; }
   .hand .card.legal { border-color: var(--good); }
   .hand .card.legal:hover { transform: translateY(-6px) scale(1.02); box-shadow: 0 8px 20px rgba(0,0,0,0.5), 0 0 0 1px var(--good); }
@@ -175,9 +180,10 @@
     <div class="mrow"><h2>How to play Schadenfreude</h2><button id="rulesClose" class="ghost">✕</button></div>
     <p><b>The trick:</b> no trump. You must follow the lead suit if you can.</p>
     <p><b>Who wins it:</b> <i>second-highest</i> card of the lead suit takes the trick — not the highest. The winner collects their own card plus every off-suit card played to that trick.</p>
-    <p><b>Card values:</b> ranks 4–10 score their face. Ranks 1–3 are <span class="bombpad">bombs</span> worth <b>−3</b> — when you win a trick, you take any bombs thrown at you too.</p>
+    <p><b>Card values:</b> cards score their face value. The <span class="bombpad">negative</span> cards (−1, −2, −3) subtract points — when you win a trick, you take any negatives thrown at you too. The <span class="bombpad">star wilds</span> (★0 and ★10) count as the lead suit and never satisfy following.</p>
     <p><b>Duplicates cancel:</b> if your score pile ever holds two copies of the same rank, both are removed. Hanging on to a rank you already own can vaporise points.</p>
     <p><b>Stay under 40:</b> crossing 40 is DOOM. The game ends the moment someone is over 40, and the highest score still at or under 40 wins. If everyone busts, the lowest score wins.</p>
+    <p><b>Ties:</b> if two players tie for the winning score, they both lose — the next-highest score takes it.</p>
     <p class="muted">Second place is the best seat at the table.</p>
   </div>
 </div>

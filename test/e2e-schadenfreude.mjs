@@ -58,11 +58,12 @@ track(host, 'A'); track(b, 'B'); track(c, 'C')
 await once(host, 'game:state')
 await sleep(300)
 
-// redaction: hands are private, 13 cards each, no overlap
+// redaction: hands are private, 16 cards each (48 of 50), no overlap
+const wild = (x) => x.suit === 4
 const hands = { A: views.A.hand, B: views.B.hand, C: views.C.hand }
-check('each client sees its OWN 13-card hand', [hands.A, hands.B, hands.C].every((h) => h.length === 13))
+check('each client sees its OWN 16-card hand', [hands.A, hands.B, hands.C].every((h) => h.length === 16))
 const all = [...hands.A, ...hands.B, ...hands.C].map((x) => `${x.suit}:${x.rank}`)
-check('hands do not overlap (39 unique of 40 cards)', new Set(all).size === 39)
+check('hands do not overlap (48 unique of 50 cards)', new Set(all).size === 48)
 check('redaction: no client sees another hand', !hands.A.some((x) => hands.B.some((y) => y.suit === x.suit && y.rank === x.rank)))
 
 // play the hand: each active player plays a legal card until phase leaves 'trick'
@@ -84,8 +85,10 @@ while (moves < 400) {
   const hand = views[entry.k].hand
   if (!hand || hand.length === 0) break
   const ts = cur.trickSuit
-  const onSuit = hand.filter((x) => x.suit === ts)
-  const card = (ts !== null && onSuit.length ? onSuit : hand)[0]
+  // must-follow with a real card (wilds never satisfy following)
+  const holdsSuit = hand.some((x) => !wild(x) && x.suit === ts)
+  const onSuit = hand.filter((x) => !wild(x) && x.suit === ts)
+  const card = (ts !== null && holdsSuit ? onSuit : hand)[0]
   entry.s.emit('game:play-card', { suit: card.suit, rank: card.rank })
   moves++
   await sleep(150)

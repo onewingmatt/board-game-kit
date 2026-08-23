@@ -26,7 +26,8 @@ export interface Room {
 }
 
 export type Suit = 0 | 1 | 2 | 3
-export interface Card { suit: Suit; rank: number }
+export const WILD = 4 // sentinel suit for the wild 0 and wild 10 cards
+export interface Card { suit: number; rank: number } // 0-3 real suits, 4 = wild
 
 // Schadenfreude wire type: the REDACTED view each client receives. Hands are
 // private — a socket only ever sees its OWN hand; piles/trick/scores are public

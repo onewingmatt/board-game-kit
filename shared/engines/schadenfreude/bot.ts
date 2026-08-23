@@ -1,13 +1,17 @@
 import type { SchadenfreudeState, Card } from './types.js'
-import { POINT_VALUES } from './types.js'
+import { isWild } from './types.js'
+import { cardPoints } from './setup.js'
 
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
+// Legal cards: if the lead suit is set and we hold a real card of it, we MUST
+// play that suit (wilds never satisfy follow). Otherwise any card in hand is
+// legal — including wilds as an off-suit escape.
 function legalCards(state: SchadenfreudeState, playerId: string): Card[] {
   const hand = state.hands[playerId] ?? []
   if (state.trickSuit === null) return [...hand]
-  const hasSuit = hand.some((c) => c.suit === state.trickSuit)
-  if (hasSuit) return hand.filter((c) => c.suit === state.trickSuit)
+  const holdsSuit = hand.some((c) => !isWild(c) && c.suit === state.trickSuit)
+  if (holdsSuit) return hand.filter((c) => !isWild(c) && c.suit === state.trickSuit)
   return [...hand]
 }
 
@@ -15,29 +19,32 @@ function pickRandom<T>(arr: T[], rng: () => number): T {
   return arr[Math.floor(rng() * arr.length)]
 }
 
-// Predict who would win if we played `candidate` right now (including already-played trick + candidate, but NOT future plays)
+// Predict whether we'd win this trick playing `candidate` right now, treating
+// wilds as on-suit. Second-highest of the on-suit plays wins.
 function wouldWinIfPlayed(state: SchadenfreudeState, candidate: Card, playerId: string): boolean {
-  const trickSuit = state.trickSuit ?? candidate.suit
-  const plays = [...state.currentTrick.map((p) => ({ id: p.playerId, rank: p.card.rank, suit: p.card.suit })), { id: playerId, rank: candidate.rank, suit: candidate.suit }]
-  const onSuit = plays.filter((p) => p.suit === trickSuit).sort((a, b) => b.rank - a.rank)
-  if (onSuit.length === 0) return false
-  const winner = onSuit[1] ?? onSuit[0]
+  const trickSuit = state.trickSuit ?? (isWild(candidate) ? null : (candidate.suit as 0 | 1 | 2 | 3))
+  const plays = [...state.currentTrick.map((p) => ({ id: p.playerId, rank: p.card.rank, wild: isWild(p.card), suit: p.card.suit })), { id: playerId, rank: candidate.rank, wild: isWild(candidate), suit: candidate.suit }]
+  const onSuit = plays.filter((p) => p.wild || (trickSuit !== null && p.suit === trickSuit))
+  const pool = onSuit.length ? onSuit : [...plays]
+  pool.sort((a, b) => b.rank - a.rank)
+  // second-highest uniquely — but we can't know future plays, so assume current
+  // second-highest stays second (rough heuristic); that's an undercount of risk
+  const winner = pool[1] ?? pool[0]
   return winner.id === playerId
 }
 
-function pileValueAfterWin(state: SchadenfreudeState, winnerId: string, trickSuit: number | null, candidate: Card, playerId: string): number {
-  // Simulate pile after winning with candidate (if candidate wins, winner gets winning card + off-suit cards in trick)
-  const suit = trickSuit ?? candidate.suit
-  const allPlays = [...state.currentTrick.map((p) => p.card), candidate]
-  const offSuit = allPlays.filter((c) => c.suit !== suit)
-  // winner collects winning card + off-suit cards
-  const won = [candidate, ...state.currentTrick.filter((p) => p.card.suit !== suit).map((p) => p.card)]
-  // combined pile
+function pileDeltaAfterWin(state: SchadenfreudeState, winnerId: string, candidate: Card, playerId: string): number {
+  const trickSuit = state.trickSuit ?? (isWild(candidate) ? null : candidate.suit)
+  const won = [candidate, ...state.currentTrick.filter((p) => {
+    const isWildP = isWild(p.card)
+    if (isWildP) return false // wilds are on-suit, not collected
+    return trickSuit !== null && p.card.suit !== trickSuit
+  }).map((p) => p.card)]
   const combined = [...(state.piles[winnerId] ?? []), ...won]
   const cnt = new Map<number, number>()
   for (const c of combined) cnt.set(c.rank, (cnt.get(c.rank) ?? 0) + 1)
   const finalPile = combined.filter((c) => cnt.get(c.rank) === 1)
-  return finalPile.reduce((s, c) => s + (POINT_VALUES[c.rank] ?? 0), 0)
+  return finalPile.reduce((sum, c) => sum + cardPoints(c), 0)
 }
 
 export function chooseCard(
@@ -49,10 +56,9 @@ export function chooseCard(
   const legal = legalCards(state, playerId)
   if (legal.length === 0) return null
   if (legal.length === 1) return legal[0]
+  const neg = (r: number) => r < 0 // negative cards are the "bombs" now
 
-  if (difficulty === 'easy') {
-    return pickRandom(legal, rng)
-  }
+  if (difficulty === 'easy') return pickRandom(legal, rng)
 
   const myScore = state.scores[playerId] ?? 0
   const myPile = state.piles[playerId] ?? []
@@ -62,142 +68,97 @@ export function chooseCard(
   const nearBust = myScore > 30
   const oppNearBust = maxOppScore > 32
 
-  // Common: sort legal for deterministic tie-breaking
   const sorted = [...legal].sort((a, b) => a.rank - b.rank || a.suit - b.suit)
 
   if (difficulty === 'medium') {
-    // Medium: simple heuristic — avoid extremes when near bust, try to duck the win, dump bombs off-suit
-    if (state.trickSuit === null) {
-      // Leading: prefer middle ranks 5-7, avoid bombs and 10s
-      const mid = sorted.filter((c) => c.rank >= 5 && c.rank <= 7)
+    if (state.trickSuit === null || isWild(sorted[0])) {
+      // leading or leading with a wild: prefer middle positive 4-8, dump negatives late, avoid 9/10
+      const mid = sorted.filter((c) => !isWild(c) && c.rank >= 4 && c.rank <= 8)
       if (mid.length) return pickRandom(mid, rng)
-      const safe = sorted.filter((c) => c.rank >= 4 && c.rank <= 8)
+      if (nearBust || !oppNearBust) {
+        const negs = sorted.filter((c) => neg(c.rank))
+        if (negs.length) return pickRandom(negs, rng)
+      }
+      const safe = sorted.filter((c) => !isWild(c) && c.rank >= 2 && c.rank <= 9)
       if (safe.length) return pickRandom(safe, rng)
       return pickRandom(sorted, rng)
     }
-    // Following
-    const onSuitPlays = state.currentTrick.filter((p) => p.card.suit === state.trickSuit)
-    const hasToFollow = sorted[0].suit === state.trickSuit
-    if (!hasToFollow) {
-      // Off-suit: dump bombs if possible, otherwise low cards, but if opp near bust dump high to push them over
-      const bombs = sorted.filter((c) => c.rank <= 3)
-      if (bombs.length && !oppNearBust) return pickRandom(bombs, rng)
-      if (oppNearBust) {
-        const high = sorted.filter((c) => c.rank >= 8)
-        if (high.length) return pickRandom(high, rng)
-      }
-      // Prefer duplicates already in own pile? No, off-suit goes to winner not us
-      return pickRandom(sorted, rng)
-    }
-    // Must follow: try to avoid being highest (which never wins) and also avoid being second-highest if pile is bad
-    // If we're near bust, avoid winning outright
-    if (nearBust) {
-      // Play the lowest that still follows — safest to duck
-      return sorted[0]
-    }
-    // Otherwise try to hit second-highest if the pile looks good
-    // Evaluate each candidate: would it win?
+    // must follow a real suit
+    if (nearBust) return sorted[0] // lowest safe duck
     const candidates = sorted.map((c) => ({ card: c, wins: wouldWinIfPlayed(state, c, playerId) }))
-    // If we can force a win with a middle card, take it; otherwise duck low
     const winning = candidates.filter((x) => x.wins)
-    if (winning.length) {
-      // Prefer the lowest winning card (cheapest win)
-      winning.sort((a, b) => a.card.rank - b.card.rank)
-      return winning[0].card
-    }
-    // No win available — play lowest to conserve
+    if (winning.length) { winning.sort((a, b) => a.card.rank - b.card.rank); return winning[0].card }
     return sorted[0]
   }
 
-  // Hard: scored evaluation per candidate
+  // hard: scored evaluation
   let best: Card | null = null
   let bestScore = -Infinity
   for (const c of sorted) {
     let score = 0
-    const isOffSuit = state.trickSuit !== null && c.suit !== state.trickSuit
-    const willWin = !isOffSuit && wouldWinIfPlayed(state, c, playerId)
-    const rankVal = POINT_VALUES[c.rank] ?? 0
+    const lead = state.trickSuit === null
+    const isWildCard = isWild(c)
+    const mustFollowSuit = !lead && !isWild(c) && c.suit === state.trickSuit
+    const isOffSuit = !lead && !isWildCard && !mustFollowSuit
+    const willWin = !lead && !isWildCard && mustFollowSuit && insideWin(state, c, playerId)
+    const rv = cardPoints(c)
 
-    if (state.trickSuit === null) {
-      // Leading score
+    if (lead || isWildCard) {
+      // leading / playing wild off the top
+      if (isWildCard) score += c.rank === 0 ? -2 : 2 // 0 = clever escape; 10 = big risk
       if (nearBust) {
-        // Near bust: prefer low/bomb leads to avoid taking more
-        if (c.rank <= 3) score += 6
+        if (neg(c.rank)) score += 6
         else if (c.rank <= 5) score += 3
         else if (c.rank >= 9) score -= 8
         else score -= c.rank
       } else {
-        // Not near bust: middle is best, extremes penalized
-        if (c.rank >= 5 && c.rank <= 7) score += 5
-        else if (c.rank === 4 || c.rank === 8) score += 2
-        else if (c.rank <= 3) score -= 1
+        if (c.rank >= 5 && c.rank <= 8) score += 5
+        else if (c.rank === 4 || c.rank === 9) score += 2
+        else if (neg(c.rank)) score -= 1
         else score -= 3
-        // Avoid leading a rank we already hold (would duplicate-cancel if we win later)
-        if (myPileRanks.has(c.rank)) score -= 4
+        if (myPileRanks.has(c.rank) && !isWildCard) score -= 4
       }
-      // Small random jitter to avoid deterministic play
       score += (rng() - 0.5) * 0.5
     } else if (isOffSuit) {
-      // Dumping off-suit — goes to winner, not us
-      if (rankVal < 0) {
-        // Bombs hurt the winner — good to dump
-        score += 10
-      } else if (oppNearBust && rankVal >= 7) {
-        // Push busting opponent over
-        score += 9
-      } else if (rankVal >= 8) {
-        // Giving high points to winner is bad unless pushing bust
-        score -= 6
-      } else if (rankVal <= 5) {
-        score += 2
-      }
-      // Prefer dumping ranks we don't want to collect ourselves? Off-suit doesn't affect our pile
+      // dumping off-suit (goes to winner). negatives hurt them — good to dump
+      if (neg(c.rank)) score += 10
+      else if (oppNearBust && rv >= 7) score += 9
+      else if (rv >= 8) score -= 6
+      else if (rv <= 4) score += 2
       score += (rng() - 0.5) * 0.3
     } else {
-      // On-suit follow
+      // on-suit follow
       if (willWin) {
-        // We would win — evaluate pile outcome
-        const pileAfter = pileValueAfterWin(state, playerId, state.trickSuit, c, playerId)
-        const pileDelta = pileAfter - myScore
-        // If near bust, winning is dangerous if delta is positive
+        const after = pileDeltaAfterWin(state, playerId, c, playerId)
+        const delta = after - myScore
         if (nearBust) {
-          if (pileDelta > 0) score -= 8 + pileDelta * 0.5
-          else score += 4 // winning with negative delta is good when near bust
-          // Prefer lowest winning rank to minimize taken points
+          if (delta > 0) score -= 8 + delta * 0.5
+          else score += 4
           score -= c.rank * 0.3
         } else {
-          // Not near bust: winning is generally good, but still check delta
-          if (pileDelta < 0) score -= 5 // winning for negative points is bad unless desperate
+          if (delta < 0) score -= 5
           else score += 6
-          // Duplicate-cancel avoidance: if this rank already in pile, winning would cancel — penalize unless near bust
           if (myPileRanks.has(c.rank) && !nearBust) score -= 8
-          // Prefer middle winning ranks
-          if (c.rank >= 5 && c.rank <= 8) score += 2
+          if (c.rank >= 4 && c.rank <= 8) score += 2
         }
-        // Bonus if this pile plus current off-suit cards is juicy
-        const offCount = state.currentTrick.filter((p) => p.card.suit !== state.trickSuit).length
-        if (offCount > 0 && pileDelta > 0) score += 1
       } else {
-        // We would NOT win — we're ducking
-        if (nearBust) {
-          score += 5 // ducking is good when near bust
-          // Lowest duck is best
-          score -= c.rank * 0.2
-        } else {
-          // When not near bust, ducking is okay but not exciting
-          score += 1
-          // Prefer not to waste middle cards when ducking
-          if (c.rank >= 6 && c.rank <= 8) score -= 2
-          if (c.rank <= 3) score += 2 // conserve bombs for off-suit dumps
-        }
+        if (nearBust) { score += 5; score -= c.rank * 0.2 }
+        else { score += 1; if (c.rank >= 6 && c.rank <= 9) score -= 2; if (neg(c.rank)) score += 2 }
       }
       score += (rng() - 0.5) * 0.4
     }
 
-    if (score > bestScore) {
-      bestScore = score
-      best = c
-    }
+    if (score > bestScore) { bestScore = score; best = c }
   }
   return best ?? sorted[0]
+}
+
+function insideWin(state: SchadenfreudeState, candidate: Card, playerId: string): boolean {
+  // on-suit follow that would take (be second-highest of) the trick
+  const trickSuit = state.trickSuit as 0 | 1 | 2 | 3
+  const plays = [...state.currentTrick.map((p) => ({ id: p.playerId, rank: p.card.rank, wild: isWild(p.card), suit: p.card.suit })), { id: playerId, rank: candidate.rank, wild: false, suit: candidate.suit }]
+  const pool = plays.filter((p) => p.wild || p.suit === trickSuit)
+  const sorted = [...pool].sort((a, b) => b.rank - a.rank)
+  const winner = sorted[1] ?? sorted[0]
+  return winner.id === playerId
 }

@@ -21,14 +21,18 @@ let pulseSeat = { id: null, until: 0 } // seat to pulse on trick win
 let flashMap = {} // playerId -> ms-epoch to flash their score
 const FEED_MAX = 8
 
+function isWildCard(c) { return Number(c.suit) === 4 }
+function cardName(c) { return (isWildCard(c) ? '★' : SUIT[c.suit].g) + c.rank }
 function cardEl(card) {
-  const s = SUIT[card.suit]
+  const wild = isWildCard(card)
+  const s = wild ? { c: 'wild', g: '★', l: 'W' } : SUIT[card.suit]
   const el = document.createElement('span')
   el.className = `card ${s.c}`
   el.dataset.suit = card.suit
   el.dataset.rank = card.rank
   el.innerHTML = `<span class="suit-bar"></span><span class="r">${card.rank}</span><span class="g">${s.g}</span><span class="l">${s.l}</span>`
-  if (card.rank <= 3) el.classList.add('bomb')
+  if (card.rank < 0) el.classList.add('bomb') // negatives are the penalty cards
+  if (wild) el.classList.add('is-wild')
   return el
 }
 
@@ -131,7 +135,7 @@ function diffEvents(p, n) {
     const newest = n.currentTrick.slice(prevN)
     for (const t of newest) {
       const who = nameOf(t.playerId)
-      const card = `${SUIT[t.card.suit].g}${t.card.rank}`
+      const card = cardName(t.card)
       evs.push({ kind: 'play', html: `<b>${esc(who)}</b> plays ${card}` })
     }
   }
@@ -223,8 +227,8 @@ function legalKeys() {
   if (view.players[view.activeIndex] !== view.me) return new Set()
   const k = (c) => `${c.suit}:${c.rank}`
   if (view.trickSuit === null) return new Set(view.hand.map(k)) // leading: play anything
-  const hasSuit = view.hand.some((c) => c.suit === view.trickSuit)
-  const allowed = view.hand.filter((c) => (hasSuit ? c.suit === view.trickSuit : true))
+  const hasSuit = view.hand.some((c) => !isWildCard(c) && c.suit === view.trickSuit)
+  const allowed = view.hand.filter((c) => (hasSuit ? !isWildCard(c) && c.suit === view.trickSuit : true))
   return new Set(allowed.map(k))
 }
 
