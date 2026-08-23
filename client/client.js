@@ -267,8 +267,6 @@ function renderGame() {
   } else {
     banner.classList.add('hid')
   }
-  const st = $('#status')
-  if (st) st.textContent = ''
 }
 
 function render() {
