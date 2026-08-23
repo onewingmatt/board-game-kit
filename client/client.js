@@ -37,20 +37,14 @@ function nameOf(id) {
   return p ? p.name : id
 }
 
-// Engine history uses compact ids + "suit:rank" codes; render them as names + cards.
-function fmtLog(line) {
-  let s = line
-    .replace(/p[0-9a-f]{8}/g, (m) => nameOf(m))
-    .replace(/([0-3]):([0-9]+)/g, (_, suit, rank) => SUIT[+suit].g + rank)
-  return s
-}
-
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
 // ---- synthesized sound (no asset files) ----
 let audioCtx = null
+let soundOn = true
+try { soundOn = localStorage.getItem('schaden-sound') !== 'off' } catch {}
 function ac() {
   if (!audioCtx) {
     try { audioCtx = new (window.AudioContext || window.webkitAudioContext)() } catch { return null }
@@ -58,15 +52,25 @@ function ac() {
   if (audioCtx.state === 'suspended') audioCtx.resume()
   return audioCtx
 }
+function setSound(on) {
+  soundOn = !!on
+  try { localStorage.setItem('schaden-sound', soundOn ? 'on' : 'off') } catch {}
+  const b = $('#volBtn')
+  if (b) b.textContent = soundOn ? '🔊 sound' : '🔇 muted'
+  if (!soundOn && audioCtx) audioCtx.suspend()
+  else if (soundOn) ac()
+}
 // start audio on first user gesture (autoplay policy)
 function armAudio() {
   const c = ac()
   if (!c) return
-  const resume = () => { c.resume() }
+  const resume = () => { if (soundOn) c.resume() }
   document.addEventListener('pointerdown', resume, { once: true })
   document.addEventListener('keydown', resume, { once: true })
+  if (!soundOn && audioCtx) audioCtx.suspend()
 }
 function blip(freq, when, dur, type, gain) {
+  if (!soundOn) return
   const c = ac()
   if (!c) return
   const t0 = c.currentTime + when
@@ -84,6 +88,27 @@ function sndPlay() { blip(520, 0, 0.09, 'triangle', 0.06) }      // a card lands
 function sndWin() { blip(392, 0, 0.12, 'sine', 0.07); blip(587, 0.11, 0.18, 'sine', 0.07) } // trick won (G->D)
 function sndBust() { blip(196, 0, 0.4, 'sawtooth', 0.06); blip(147, 0.28, 0.45, 'sawtooth', 0.05) } // doom
 function sndHand() { blip(523, 0, 0.1, 'sine', 0.06); blip(784, 0.12, 0.14, 'sine', 0.06) } // hand scored
+
+// ---- long-running timestamped log ----
+let loglines = []
+const LOG_CAP = 200
+function logStamp() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+function pushLog(cls, html) {
+  loglines.push({ cls, t: logStamp(), html })
+  if (loglines.length > LOG_CAP) loglines.splice(0, loglines.length - LOG_CAP)
+}
+function renderLog() {
+  const el = $('#log')
+  if (!el) return
+  const lastScroll = el.scrollTop, atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+  el.innerHTML = loglines.map((l) =>
+    `<span class="ln ${l.cls}"><time>${l.t}</time><span class="lt">${l.html}</span></span>`).join('')
+  if (atBottom) el.scrollTop = el.scrollHeight
+}
 
 // ---- live event feed ----
 function pushFeed(cls, html) {
@@ -131,15 +156,36 @@ function diffEvents(p, n) {
   return evs
 }
 
-// Apply events: feed them, pulse/seats, play sounds.
+// Hand-boundary + final-result log entries (deal starts, game over), from prev/next view.
+function metaEvents(p, n) {
+  const out = []
+  const pHands = p ? (p.handsPlayed ?? 0) : 0
+  if (p && n.handsPlayed > pHands) {
+    const scores = n.players.map((pid) => `${esc(nameOf(pid))} ${n.scores[pid] ?? 0}`).join(' · ')
+    out.push({ cls: 'deal', html: `Hand ${n.handsPlayed} scored — ${scores}` })
+    sndHand()
+  } else if (!p) {
+    out.push({ cls: 'deal', html: 'New deal' })
+  }
+  if (n.phase === 'game_over' && n.winnerId) {
+    const w = n.scores[n.winnerId] ?? 0
+    const survivors = n.players.filter((x) => (n.scores[x] ?? 0) <= 40)
+    let desc = survivors.length === 1 ? 'everyone else busted' : 'highest under 40'
+    if (survivors.length === 0) desc = 'lowest score wins'
+    out.push({ cls: 'over', html: `<b>${esc(nameOf(n.winnerId))}</b> wins at <b>${w}</b> — ${desc}` })
+  }
+  return out
+}
+
+// Apply events: feed them, pulse/seats, play sounds, timestamp the log.
 function consume(evs) {
   const now = Date.now()
   let trickWin = false
   for (const e of evs) {
-    if (e.kind === 'play') { pushFeed('play', '<span class="evc">♣</span>' + e.html); sndPlay() }
-    else if (e.kind === 'trick') { pushFeed('trick', '<span class="evc">◆</span>' + e.html); sndWin(); trickWin = true }
-    else if (e.kind === 'score') { pushFeed('score', '<span class="evc">+</span>' + e.html); flashMap[e.pid] = now + 900 }
-    else if (e.kind === 'bust') { pushFeed('bust', '<span class="evc">⚠</span>' + e.html); sndBust() }
+    if (e.kind === 'play') { pushFeed('play', '<span class="evc">♣</span>' + e.html); pushLog('play', e.html); sndPlay() }
+    else if (e.kind === 'trick') { pushFeed('trick', '<span class="evc">◆</span>' + e.html); pushLog('trick', e.html); sndWin(); trickWin = true }
+    else if (e.kind === 'score') { pushFeed('score', '<span class="evc">+</span>' + e.html); pushLog('score', e.html); flashMap[e.pid] = now + 900 }
+    else if (e.kind === 'bust') { pushFeed('bust', '<span class="evc">⚠</span>' + e.html); pushLog('bust', e.html); sndBust() }
   }
   if (trickWin && view && view.lastTrick) {
     pulseSeat = { id: view.lastTrick.winnerId, until: now + 1400 }
@@ -232,12 +278,8 @@ function renderGame() {
     handEl.appendChild(el)
   }
 
-  // history log
-  const logEl = $('#log')
-  if (logEl) {
-    const hist = view.history || []
-    logEl.innerHTML = hist.slice(-12).map((h) => `<span>${fmtLog(h)}</span>`).join(' · ') || '<span class="muted">—</span>'
-  }
+  // history log — timestamped event log (renderLog reads loglines)
+  renderLog()
 
   // last completed trick — keep the winner visible until the next play
   const lastTrick = view.lastTrick
@@ -294,16 +336,20 @@ function boot() {
   })
   socket.on('game:state', (v) => {
     const evs = diffEvents(prevView, v)
+    const metas = metaEvents(prevView, v)
     view = v
     prevView = v
     consume(evs)
+    for (const m of metas) pushLog(m.cls, m.html)
     render()
   })
   socket.on('game:over', (v) => {
     const evs = diffEvents(prevView, v)
+    const metas = metaEvents(prevView, v)
     view = v
     prevView = v
     consume(evs)
+    for (const m of metas) pushLog(m.cls, m.html)
     render()
   })
   socket.on('error', (d) => toast(d.message || 'Error'))
@@ -322,11 +368,14 @@ function boot() {
     navigator.clipboard?.writeText(room?.code || '')
     toast('code copied')
   })
-  $('#start').addEventListener('click', () => { feed = []; prevView = null; socket.emit('game:start') })
+  $('#start').addEventListener('click', () => { feed = []; loglines = []; prevView = null; socket.emit('game:start') })
   $('#rulesBtn').addEventListener('click', () => $('#rulesModal').classList.remove('hid'))
   $('#rulesClose').addEventListener('click', () => $('#rulesModal').classList.add('hid'))
   $('#rulesModal').addEventListener('click', (e) => { if (e.target === $('#rulesModal')) $('#rulesModal').classList.add('hid') })
-  $('#restart').addEventListener('click', () => { feed = []; prevView = null; socket.emit('game:restart') })
+  $('#restart').addEventListener('click', () => { feed = []; loglines = []; prevView = null; socket.emit('game:restart') })
+  $('#volBtn').addEventListener('click', () => setSound(!soundOn))
+  const vb = $('#volBtn')
+  if (vb) vb.textContent = soundOn ? '🔊 sound' : '🔇 muted'
   $('#leave').addEventListener('click', () => socket.emit('room:leave'))
   const addBot = (d) => socket.emit('room:add-bot', { difficulty: d })
   $('#addBotEasy')?.addEventListener('click', () => addBot('easy'))
