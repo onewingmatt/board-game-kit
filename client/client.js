@@ -32,6 +32,14 @@ function nameOf(id) {
   return p ? p.name : id
 }
 
+// Engine history uses compact ids + "suit:rank" codes; render them as names + cards.
+function fmtLog(line) {
+  let s = line
+    .replace(/p[0-9a-f]{8}/g, (m) => nameOf(m))
+    .replace(/([0-3]):([0-9]+)/g, (_, suit, rank) => SUIT[+suit].g + rank)
+  return s
+}
+
 function toast(msg, ms = 2600) {
   const t = $('#toast')
   t.textContent = msg
@@ -117,7 +125,17 @@ function renderGame() {
   const logEl = $('#log')
   if (logEl) {
     const hist = view.history || []
-    logEl.innerHTML = hist.slice(-12).map((h) => `<span>${h}</span>`).join(' · ') || '<span class="muted">—</span>'
+    logEl.innerHTML = hist.slice(-12).map((h) => `<span>${fmtLog(h)}</span>`).join(' · ') || '<span class="muted">—</span>'
+  }
+
+  // last completed trick — keep the winner visible until the next play
+  const lastTrick = view.lastTrick
+  if (lastTrick && lastTrick.plays && lastTrick.plays.length) {
+    const who = nameOf(lastTrick.winnerId)
+    const cards = lastTrick.plays.map((t) => `<div class="play"><div class="who">${nameOf(t.playerId)}</div>${cardEl(t.card).outerHTML}</div>`).join('')
+    $('#lastTrick').innerHTML = `<div class="lastwin"><span class="muted">took the last trick</span> · <b>${who}</b><div class="trick" style="margin-top:6px">${cards}</div></div>`
+  } else {
+    $('#lastTrick').innerHTML = ''
   }
 
   // status + winner

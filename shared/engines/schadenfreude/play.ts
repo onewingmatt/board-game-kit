@@ -50,6 +50,7 @@ export function playCard(s: SchadenfreudeState, playerId: string, card: Card): S
     hands: newHands,
     piles: newPiles,
     currentTrick: [],
+    lastTrick: { winnerId: winner, plays: newTrick },
     trickSuit: null,
     trickLeader: winner,
     activeIndex: s.players.indexOf(winner),

@@ -11,6 +11,7 @@ export interface SchadenfreudeState {
   piles: Record<string, Card[]> // collected score piles
   hands: Record<string, Card[]> // remaining hand cards
   currentTrick: TrickPlay[] // plays so far this trick
+  lastTrick: { winnerId: string; plays: TrickPlay[] } | null // last COMPLETED trick + winner (kept for display)
   trickSuit: Suit | null // lead suit of the current trick
   trickLeader: string | null // leads the current/next trick
   activeIndex: number // index into players whose turn it is

@@ -62,7 +62,7 @@ const runBotForRoom = (io: IOServer, code: string, difficulty: 'easy' | 'medium'
   const s = room.game as SchadenfreudeState
   const viewForBot = (viewerId: string): SchadenfreudeView => ({
     players: s.players, scores: s.scores, piles: s.piles,
-    currentTrick: s.currentTrick, trickSuit: s.trickSuit, trickLeader: s.trickLeader,
+    currentTrick: s.currentTrick, lastTrick: s.lastTrick, trickSuit: s.trickSuit, trickLeader: s.trickLeader,
     activeIndex: s.activeIndex, trickCount: s.trickCount, handsPlayed: s.handsPlayed,
     winnerId: s.winnerId, phase: s.phase, me: viewerId, hand: s.hands[viewerId] ?? [], history: s.history,
   })
@@ -109,6 +109,7 @@ export function registerHandlers(io: IOServer, socket: IOSocket): void {
     scores: state.scores,
     piles: state.piles,
     currentTrick: state.currentTrick,
+    lastTrick: state.lastTrick,
     trickSuit: state.trickSuit,
     trickLeader: state.trickLeader,
     activeIndex: state.activeIndex,

@@ -55,6 +55,8 @@
   .pile .card .r { font-size: 10px; } .pile .card .g { font-size: 10px; } .pile .card .l { display: none; } .pile .card::after { display: none; }
   .pile .card .suit-bar { height: 2px; }
   .trick { display: flex; gap: 14px; flex-wrap: wrap; min-height: 92px; align-items: center; }
+  .lastwin { border-top: 1px solid var(--line); padding-top: 10px; }
+  .lastwin .trick { min-height: 0; opacity: .9; }
   .trick .play { text-align: center; }
   .trick .play .who { font-size: 11px; color: var(--dim); margin-top: 5px; letter-spacing: 0.02em; }
   #status { font-weight: 700; color: var(--tx); font-size: 13px; }
@@ -120,6 +122,7 @@
     <div class="pane" style="margin-top:12px">
       <div id="status" class="muted">—</div>
       <div class="trick" id="trick" style="margin-top:8px"></div>
+      <div id="lastTrick" style="margin-top:10px"></div>
     </div>
     <div class="pane">
       <div class="muted" style="margin-bottom:8px">Your hand — click a card to play</div>

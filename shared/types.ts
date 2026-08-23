@@ -36,6 +36,7 @@ export interface SchadenfreudeView {
   scores: Record<string, number>
   piles: Record<string, Card[]>           // everyone's won piles (public)
   currentTrick: { playerId: string; card: Card }[]
+  lastTrick: { winnerId: string; plays: { playerId: string; card: Card }[] } | null
   trickSuit: Suit | null
   trickLeader: string | null
   activeIndex: number
