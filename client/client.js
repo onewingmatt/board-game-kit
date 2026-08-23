@@ -252,12 +252,17 @@ function renderGame() {
   // status + winner
   const banner = $('#banner')
   if (view.phase === 'game_over') {
+    const wScore = view.scores[view.winnerId]
+    const survivors = view.players.filter((p) => (view.scores[p] ?? 0) <= 40)
+    const allBust = survivors.length === 0
+    let desc
+    if (allBust) desc = 'everyone crossed 40 — lowest score wins'
+    else if (survivors.length === 1) desc = 'everyone else crossed 40'
+    else desc = 'the highest under 40'
     const won = view.winnerId === view.me
     banner.className = 'banner ' + (won ? 'win' : '')
-    const wScore = view.scores[view.winnerId]
-    banner.textContent = won
-      ? 'YOU win at ' + wScore + ' — the closest under 40'
-      : nameOf(view.winnerId) + ' wins at ' + wScore + ' — everyone else crossed 40'
+    banner.textContent = (won ? 'YOU win' : nameOf(view.winnerId) + ' wins') +
+      ' at ' + wScore + ' — ' + desc
     banner.classList.remove('hid')
   } else {
     banner.classList.add('hid')
@@ -328,6 +333,9 @@ function boot() {
     toast('code copied')
   })
   $('#start').addEventListener('click', () => { feed = []; prevView = null; socket.emit('game:start') })
+  $('#rulesBtn').addEventListener('click', () => $('#rulesModal').classList.remove('hid'))
+  $('#rulesClose').addEventListener('click', () => $('#rulesModal').classList.add('hid'))
+  $('#rulesModal').addEventListener('click', (e) => { if (e.target === $('#rulesModal')) $('#rulesModal').classList.add('hid') })
   $('#restart').addEventListener('click', () => { feed = []; prevView = null; socket.emit('game:restart') })
   $('#leave').addEventListener('click', () => socket.emit('room:leave'))
   const addBot = (d) => socket.emit('room:add-bot', { difficulty: d })
