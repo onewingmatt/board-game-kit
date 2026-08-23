@@ -1,0 +1,32 @@
+You are writing ONE self-contained web page: a complete Socket.IO board-game client for "Schadenfreude". A human will open it in a browser against a running server (which serves socket.io automatically at /socket.io/socket.io.js). It must actually work — render the game, let players play, show the winner.
+
+START the file with `<!DOCTYPE html>`. HTML + inline CSS + inline JS, ONE file, no build step, no external imports except the socket.io script tag: `<script src="/socket.io/socket.io.js"></script>`. NO markdown fences, NO commentary — emit only the file, verbatim.
+
+SOCKET CONTRACT (server already implements these):
+- emit 'room:create' {playerName}, 'room:join' {code, playerName}, 'game:start' (no args), 'game:play-card' {suit, rank}, 'game:restart', 'room:leave'.
+- listen 'player:self' {playerId, reconnectToken}, 'room:state' (Room), 'player:joined' ({player, allPlayers} — single arg object!), 'game:state' (View), 'game:over' (View, same shape), 'error' ({message}).
+
+VIEW SHAPE (game:state / game:over payload) — use exactly these names:
+{ players: string[], scores: Record<string,number>, piles: Record<string,{suit:0|1|2|3,rank:number}[]>, currentTrick:[{playerId, card:{suit,rank}}], trickSuit: 0|1|2|3|null, trickLeader: string|null, activeIndex: number, trickCount: number, handsPlayed: number, winnerId: string|null, phase:'trick'|'hand_over'|'game_over', me: string, hand: {suit,rank}[], history: string[] }
+
+ROOM SHAPE: { code: string, players: [{id,name,socketId,isBot,disconnected,reconnectToken}], phase:'LOBBY'|'PLAYING'|'GAME_OVER', minPlayers, game }
+
+PLAYER RULES (must-follow, for highlighting legal clicks only — the server enforces):
+- A player may click cards ONLY when it is their turn: view.players[view.activeIndex] === view.me AND view.phase === 'trick'.
+- If view.trickSuit === null (leading): any card in your hand is legal.
+- If view.trickSuit !== null: if your hand contains ANY card of that suit, only cards of that suit are legal; otherwise any card is legal.
+- Clicking a legal card -> socket.emit('game:play-card', {suit: card.suit, rank: card.rank}).
+- Show unplayable cards dimmed and non-clickable.
+
+UI REQUIREMENTS:
+- Two screens: LOBBY and GAME, toggled as gameplay starts.
+- LOBBY: name input + "Create room"; room-code + name + "Join". After create, show the room code big + "copy code" + live list of joined seats (react to the single-arg 'player:joined' payload's allPlayers array AND to 'room:state') + a "Start game" button enabled only when 3+ seats (Room.minPlayers). Show wait hint "need 3-5 players".
+- GAME: header with room code + "hand N" (view.handsPlayed+1) + "New deal" (restart) + "Leave". A seats row: one panel per view.players id showing player name (map id->name from room players), view.scores[id], and view.piles[id] rendered as small cards; highlight the current-turn seat. A trick row showing view.currentTrick plays (card + who played). Your hand row. A status line: leading vs must-follow vs whose turn. On phase 'game_over' show a clear WINNER banner naming view.winnerId and its score.
+- SUITS are colour-blind safe: each of the 4 suits distinguished by SHAPE/SYMBOL + LETTER first (e.g. ♠S ♥H ◆D ♣C in glyph + letter), colour only secondary. Ranks 1-10 shown as numbers. Negative ranks (1,2,3) tinted to suggest a "bomb".
+- Clear visual feedback when it is your turn (the seat panel glows, status says "Your turn").
+- Persist last {playerId, reconnectToken} in localStorage and on connect, if present, emit 'room:reconnect' {token} to restore the seat.
+- Handle the 'error' event with a small toast.
+
+Make it look clean (dark theme, cards as rounded chips), responsive enough for a phone. Keep JS DOM-driven and react to every event by re-rendering from the latest view. Store the latest view and re-render on game:state / game:over. The page must never throw after a re-render.
+
+EMIT ONLY the single complete HTML file, verbatim, no fences.

@@ -1,0 +1,27 @@
+You are writing ONE TypeScript module compiled with tsc --strict. The single function MUST be declared with the literal keyword `export function`. Never invent a player model — containers are keyed by player STRING id.
+
+START the file with:
+`import type { Card, TrickPlay, SchadenfreudeState, Suit } from './types.js'`
+(./types.js exports these; type-only import, do not redefine types.)
+
+IMPLEMENT exactly ONE function:
+`export function playCard(s: SchadenfreudeState, playerId: string, card: Card): SchadenfreudeState`
+
+Rules:
+1. If s.phase !== 'trick' return s (the SAME object).
+2. actor = s.players[s.activeIndex]; if playerId !== actor return s.
+3. If s.hands[playerId] lacks a card with equal suit AND rank, return s.
+4. Must-follow: if s.trickSuit !== null and s.hands[playerId] contains any card of s.trickSuit but card.suit !== s.trickSuit, return s.
+5. Leading: if s.trickSuit === null, card.suit becomes the new trickSuit.
+6. Remove the played card from the hand; append {playerId, card} to currentTrick. Build NEW arrays; never mutate.
+7. If currentTrick.length < s.players.length: return state with updated hands/currentTrick/trickSuit and activeIndex=(s.activeIndex+1) % s.players.length, phase 'trick'.
+8. ELSE resolve:
+   a. followers = plays where card.suit === trickSuit, sorted by rank DESCENDING. winner = followers[1] ?? followers[0].
+   b. winner collects into their pile: the winning card PLUS every off-suit play.
+   c. Duplicate-cancel over the winner's COMBINED pile (their existing pile + the newly won cards): any rank appearing 2 or more times removes EVERY copy of that rank.
+   d. currentTrick=[]; trickSuit=null; trickLeader=winner.playerId; activeIndex=s.players.indexOf(winner.playerId); trickCount=s.trickCount+1.
+   e. phase: 'hand_over' if EVERY player's hand is now empty (hands[pid].length===0 for all pid), otherwise 'trick'.
+
+Compact and clean. No imports beyond './types.js'. No I/O, no logic drawn from the past.
+
+OUTPUT: begin directly with `import type { ... }` — NO language label line, NO code fences, NO commentary. Emit the module verbatim.

@@ -1,96 +1,138 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>board-game-kit</title>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: system-ui, sans-serif;
-      background: #14161a; color: #e8e8e8;
-      margin: 0; display: flex; justify-content: center; padding: 2rem;
-    }
-    .app { width: min(720px, 100%); }
-    h1 { font-size: 1.4rem; letter-spacing: 0.02em; }
-    .card {
-      background: #1e2229; border: 1px solid #2c313a; border-radius: 10px;
-      padding: 1rem; margin-bottom: 1rem;
-    }
-    input, button { font: inherit; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid #39414d; background: #232830; color: #eee; }
-    button { cursor: pointer; background: #2f6fed; border-color: #2f6fed; font-weight: 600; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
-    .code { font-family: ui-monospace, monospace; letter-spacing: 0.15em; font-size: 1.1rem; }
-    .players { list-style: none; padding: 0; margin: 0; }
-    .players li { padding: 0.35rem 0; border-bottom: 1px dashed #2c313a; }
-    .players .you { color: #7fd1ff; font-weight: 600; }
-    .log { max-height: 220px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.85rem; }
-    .log div { padding: 0.15rem 0; }
-    .muted { color: #8b93a1; font-size: 0.85rem; }
-    .hidden { display: none; }
-    #toast { background: #3a2a2a; border: 1px solid #713f3f; border-radius: 8px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Schadenfreude — second place wins</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Inter:wght@400;600;700&display=swap');
+  :root {
+    --bg: #0f1116; --card: #1c1e26; --line: #2e3240; --tx: #e8e6df;
+    --dim: #8e95a3; --accent: #c9a86a; --accent-2: #e8c88a; --good: #6fbf7a; --bad: #d94f4f;
+    --bomb: #ff6b6b; --bomb-bg: #2a1a18; --gold: #c9a86a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, #1a1d2a 0%, var(--bg) 55%) fixed;
+    color: var(--tx); font: 14px/1.45 'Inter', system-ui, sans-serif; min-height: 100dvh; }
+  #app { max-width: 1020px; margin: 0 auto; padding: 18px 16px 24px; }
+  h1 { font-family: 'Cinzel', serif; font-size: 28px; letter-spacing: 0.06em; margin: 0; color: var(--accent-2); text-shadow: 0 2px 16px rgba(201,168,106,0.25); }
+  .subtitle { font-family: 'Cinzel', serif; font-size: 10px; letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; margin: 2px 0 6px; }
+  .tag { color: var(--dim); font-size: 12.5px; border-left: 2px solid var(--accent); padding-left: 10px; margin: 8px 0 14px; }
+  /* cards — castle suite: parchment with suit color accent */
+  .card { display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1px; min-width: 52px; height: 72px; padding: 6px 6px 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: linear-gradient(180deg, #242735 0%, #1c1e26 100%);
+    font-weight: 800; font-size: 20px; position: relative; box-shadow: 0 2px 10px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06); }
+  .card .r { font-size: 18px; line-height: 1; font-family: 'Cinzel', serif; }
+  .card .g { font-size: 16px; line-height: 1; }
+  .card .l { font-size: 8px; letter-spacing: 0.08em; color: var(--dim); position: absolute; bottom: 4px; }
+  .card .suit-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: 10px 10px 0 0; }
+  .s0 .suit-bar { background: #3aa58a; } .s1 .suit-bar { background: #d94f6b; } .s2 .suit-bar { background: #4a86e8; } .s3 .suit-bar { background: #9d7ad6; }
+  .s0 .r, .s0 .g { color: #3aa58a; } .s1 .r, .s1 .g { color: #e85d7a; } .s2 .r, .s2 .g { color: #5a9cf0; } .s3 .r, .s3 .g { color: #a88ae8; }
+  .card.bomb { background: linear-gradient(180deg, #2e1c1c 0%, #231414 100%); border-color: #5a2a2a; }
+  .card.bomb .r { color: #ff6b6b; }
+  .card.bomb::after { content: '−3'; position: absolute; top: 4px; right: 5px; font-size: 8px; font-weight: 700; color: #ff6b6b; background: rgba(255,107,107,0.15); padding: 1px 4px; border-radius: 4px; }
+  .hand .card { cursor: pointer; transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s; }
+  .hand .card.legal { border-color: var(--good); }
+  .hand .card.legal:hover { transform: translateY(-6px) scale(1.02); box-shadow: 0 8px 20px rgba(0,0,0,0.5), 0 0 0 1px var(--good); }
+  .hand .card.illegal { opacity: .32; cursor: not-allowed; filter: grayscale(0.3); }
+  .pane { background: rgba(28,30,38,0.9); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; backdrop-filter: blur(8px); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  input { padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+    background: #14161b; color: var(--tx); font-size: 13px; }
+  input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(201,168,106,0.2); }
+  button { padding: 8px 14px; border-radius: 10px; border: 0; background: var(--accent);
+    color: #171400; font-weight: 700; cursor: pointer; font-size: 13px; letter-spacing: 0.02em; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost { background: rgba(255,255,255,0.06); color: var(--tx); border: 1px solid var(--line); }
+  button.ghost:hover { background: rgba(255,255,255,0.1); border-color: #3a3e4d; }
+  .seat { border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; flex: 1 1 170px; min-width: 160px; background: rgba(20,22,28,0.7); }
+  .seat.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 14px rgba(201,168,106,0.22); }
+  .seat .nm { font-weight: 700; font-size: 13px; }
+  .score { float: right; color: var(--accent); font-weight: 800; font-family: 'Cinzel', serif; }
+  .pile { margin-top: 7px; min-height: 24px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .pile .card { min-width: 28px; width: 28px; height: 36px; font-size: 11px; padding: 2px 0 6px; border-radius: 6px; }
+  .pile .card .r { font-size: 10px; } .pile .card .g { font-size: 10px; } .pile .card .l { display: none; } .pile .card::after { display: none; }
+  .pile .card .suit-bar { height: 2px; }
+  .trick { display: flex; gap: 14px; flex-wrap: wrap; min-height: 92px; align-items: center; }
+  .trick .play { text-align: center; }
+  .trick .play .who { font-size: 11px; color: var(--dim); margin-top: 5px; letter-spacing: 0.02em; }
+  #status { font-weight: 700; color: var(--tx); font-size: 13px; }
+  #status.you { color: var(--good); }
+  .banner { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 800; padding: 12px; border-radius: 12px;
+    text-align: center; background: var(--bad); color: #fff; letter-spacing: 0.04em; }
+  .banner.win { background: linear-gradient(135deg, #2d6a3a, #3a8a4a); }
+  .hid { display: none; }
+  .muted { color: var(--dim); font-size: 12px; }
+  #toast { position: fixed; top: 12px; right: 12px; background: var(--bad); color: #fff;
+    padding: 10px 14px; border-radius: 10px; display: none; z-index: 99; font-weight: 600; }
+  .log { max-height: 88px; overflow-y: auto; font-size: 11.5px; color: var(--dim); line-height: 1.6; }
+  @media (max-width: 640px) {
+    .seat { flex: 1 1 100%; min-width: 0; }
+    .card { min-width: 44px; height: 62px; font-size: 17px; }
+    h1 { font-size: 22px; }
+  }
+</style>
 </head>
 <body>
-  <div class="app">
-    <h1>board-game-kit <span class="muted">— demo lobby</span></h1>
+<div id="app">
+  <h1>Schadenfreude</h1>
+  <div class="subtitle">Castle Schadenfreude — where second place wins</div>
+  <div class="tag">No trump. Must follow. <b>Second-highest of the lead suit wins</b> — and a duplicate rank in your pile cancels both copies. Don't cross 40.</div>
 
-    <div id="toast" class="hidden"></div>
-
-    <!-- lobby screen -->
-    <div id="screen-lobby">
-      <div class="card">
-        <div class="row">
-          <input id="player-name" placeholder="Your name" value="Player 1" />
-        </div>
-        <div class="row">
-          <button id="btn-create">Create room</button>
-        </div>
-        <div class="row">
-          <input id="join-code" placeholder="Room code" class="code" style="width: 9ch; text-transform: uppercase" />
-          <button id="btn-join">Join</button>
-        </div>
-      </div>
+  <div id="view-lobby" class="pane">
+    <div class="row">
+      <input id="name" placeholder="Your name" maxlength="20" />
+      <button id="create">Create room</button>
     </div>
-
-    <!-- room screen -->
-    <div id="screen-room" class="hidden">
-      <div class="card">
-        <div class="row">
-          <span>Room <span id="room-code" class="code"></span></span>
-          <span class="muted" id="room-count"></span>
-          <button id="btn-copy">Copy link</button>
-          <button id="btn-leave">Leave</button>
-        </div>
-        <div class="row"><button id="btn-start">Start game</button></div>
-        <ul id="player-list" class="players"></ul>
-      </div>
-      <div class="card">
-        <div class="muted" style="margin-bottom: 0.5rem">How reconnection works: your token is saved to localStorage. Refresh the page and you'll rejoin automatically.</div>
-      </div>
+    <div class="row" style="margin-top:10px">
+      <input id="code" placeholder="Room code" maxlength="5" style="text-transform:uppercase" />
+      <input id="joinName" placeholder="Your name" maxlength="20" />
+      <button id="join" class="ghost">Join</button>
     </div>
-
-    <!-- game screen -->
-    <div id="screen-game" class="hidden">
-      <div class="card">
-        <div class="row">
-          <div>
-            <div id="game-turn" style="font-weight: 600"></div>
-            <div class="muted" id="game-scores"></div>
-          </div>
-          <button id="btn-end-turn" style="margin-left: auto">End turn</button>
-        </div>
-        <div id="game-log" class="log"></div>
-        <div class="row" style="margin-top: 0.75rem">
-          <button id="btn-again" class="hidden">Play again</button>
-        </div>
+    <div id="lobbyRoom" class="hid" style="margin-top:12px">
+      <div class="row">
+        <span class="muted">Room</span> <b id="roomCode"></b>
+        <button id="copyCode" class="ghost">copy</button>
+        <button id="start">Start game</button>
+      </div>
+      <div class="row" id="lobbyPlayers" style="margin-top:8px"></div>
+      <div id="botControls" class="row" style="margin-top:10px">
+        <span class="muted">Add bot:</span>
+        <button id="addBotEasy" class="ghost">Easy</button>
+        <button id="addBotMed" class="ghost">Medium</button>
+        <button id="addBotHard" class="ghost">Hard</button>
+        <button id="removeBot" class="ghost">− bot</button>
       </div>
     </div>
   </div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="client.js"></script>
+  <div id="view-game" class="hid">
+    <div id="banner" class="banner hid"></div>
+    <div class="row" style="justify-content:space-between">
+      <span>Room <b id="gCode"></b> · hand <span id="handNum">1</span></span>
+      <div class="row">
+        <button id="restart" class="ghost">New deal</button>
+        <button id="leave" class="ghost">Leave</button>
+      </div>
+    </div>
+    <div class="row" id="seats" style="margin-top:10px"></div>
+    <div class="pane" style="margin-top:12px">
+      <div id="status" class="muted">—</div>
+      <div class="trick" id="trick" style="margin-top:8px"></div>
+    </div>
+    <div class="pane">
+      <div class="muted" style="margin-bottom:8px">Your hand — click a card to play</div>
+      <div class="hand" id="hand"></div>
+    </div>
+    <div class="pane" id="logPane">
+      <div class="muted" style="margin-bottom:6px">History</div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/client.js"></script>
 </body>
 </html>

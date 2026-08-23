@@ -1,0 +1,50 @@
+You are writing a single TypeScript module that a human will compile with `tsc
+--strict` and test with vitest. The contract below is fixed — do not rename,
+retype, or remove any exported symbol.
+
+RULES THAT GOVERN BEHAVIOR:
+- newAuction(players, lotValues, rng): shuffle lotValues into `lots` using only
+  the injected `rng` (a function returning 0..1) for randomness; order of play
+  is the given `players` array; all players start active; scores zeroed; first
+  lot becomes currentLot; phase 'bidding'.
+- activeBidders is an ordered array; the CURRENT ACTOR is activeBidders[0].
+  Only the current actor may act.
+- placeBid(s, pid, amount): only valid when pid is the current actor and amount
+  strictly exceeds the current highBid.amount (or it is the first bid on the
+  lot). On success, update highBid and rotate the turn to the next active
+  bidder. On any invalid condition, return the SAME state object unchanged.
+- pass(s, pid): only valid when pid is the current actor. Remove pid from
+  activeBidders. If that leaves exactly 1 active bidder, resolve the lot:
+  scores[winner] += currentLot.value, phase = 'resolved'. A player may NOT pass
+  when they are the last active bidder — reject (return same state).
+- resolveLot(s): clear highBid, reactivate ALL players, advance to the next lot
+  in `lots` (removing the settled one), phase = 'bidding'. When no lots remain,
+  phase = 'ended', currentLot = null.
+- Immutable: never mutate the input state or its nested objects; build new
+  arrays/objects. Never use Math.random. No imports, no I/O, no side effects.
+
+CONTRACT (export exactly these, with exactly these types):
+
+export type Rng = () => number;
+export interface Lot { id: number; value: number; }
+export interface Bid { playerId: string; amount: number; }
+export type Phase = 'bidding' | 'resolved' | 'ended';
+export interface AuctionState {
+  players: string[];
+  lots: Lot[];
+  currentLot: Lot | null;
+  highBid: Bid | null;
+  activeBidders: string[];
+  scores: Record<string, number>;
+  phase: Phase;
+}
+export function newAuction(players: string[], lotValues: number[], rng: Rng): AuctionState;
+export function placeBid(s: AuctionState, playerId: string, amount: number): AuctionState;
+export function pass(s: AuctionState, playerId: string): AuctionState;
+export function resolveLot(s: AuctionState): AuctionState;
+
+OUTPUT REQUIREMENTS: emit ONLY the module — the finished TypeScript source,
+starting with the type definitions and ending with the four exported functions
+concluding the file. No code fences, no ``` markers, no markdown, no lead-in
+commentary, no explanation, no "here is the file" text. Output the TypeScript
+literally so the entire response can be saved verbatim as engine.ts.

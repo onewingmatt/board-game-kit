@@ -1,115 +1,204 @@
-// Minimal vanilla client — demonstrates the full loop (create/join → start →
-// turn → game over → restart) so the skeleton is runnable end-to-end with
-// zero build steps. For a real game, replace this with your UI (recent builds
-// use React 19 + Vite; the server/shared/test layers carry over unchanged).
+// Schadenfreude client — vanilla, talks to the kit Socket.IO server.
+const $ = (s) => document.querySelector(s)
+const $$ = (s) => [...document.querySelectorAll(s)]
 
-const socket = io()
-const $ = (id) => document.getElementById(id)
+// Suits are distinguished by SYMBOL + LETTER first, color second — colour-blind
+// players read the shape, not the hue.
+const SUIT = [
+  { l: 'S', g: '♠', c: 's0' },
+  { l: 'H', g: '♥', c: 's1' },
+  { l: 'D', g: '◆', c: 's2' },
+  { l: 'C', g: '♣', c: 's3' },
+]
 
-let meId = null
-let currentRoom = null
+let socket
+let seat = null // { playerId, token } persisted for reconnect
+let room = null
+let view = null // SchadenfreudeView
 
-const TOKEN_KEY = 'bgkit-token'
-const stored = localStorage.getItem(TOKEN_KEY)
+function cardEl(card) {
+  const s = SUIT[card.suit]
+  const el = document.createElement('span')
+  el.className = `card ${s.c}`
+  el.dataset.suit = card.suit
+  el.dataset.rank = card.rank
+  el.innerHTML = `<span class="suit-bar"></span><span class="r">${card.rank}</span><span class="g">${s.g}</span><span class="l">${s.l}</span>`
+  if (card.rank <= 3) el.classList.add('bomb')
+  return el
+}
 
-function showToast(msg) {
-  const t = $('toast')
+function nameOf(id) {
+  const p = room?.players.find((x) => x.id === id)
+  return p ? p.name : id
+}
+
+function toast(msg, ms = 2600) {
+  const t = $('#toast')
   t.textContent = msg
-  t.classList.remove('hidden')
-  setTimeout(() => t.classList.add('hidden'), 4000)
+  t.style.display = 'block'
+  clearTimeout(toast._t)
+  toast._t = setTimeout(() => (t.style.display = 'none'), ms)
+}
+
+// -------- lobby --------
+function renderLobby() {
+  $('#view-lobby').classList.remove('hid')
+  $('#view-game').classList.add('hid')
+  if (!room) return
+  $('#roomCode').textContent = room.code
+  $('#lobbyRoom').classList.remove('hid')
+  const p = room.players.map((x) => {
+    const botBadge = x.isBot ? ' <span class="muted">🤖 ' + (x.difficulty || 'medium') + '</span>' : ''
+    return `<span class="seat" style="flex:0 1 auto"><span class="nm">${x.name}</span>${botBadge}</span>`
+  })
+  $('#lobbyPlayers').innerHTML = p.join('')
+  $('#start').disabled = room.players.length < room.minPlayers
+  const bc = $('#botControls')
+  if (bc) bc.style.display = room.players.length >= 5 ? 'none' : 'flex'
+}
+
+// Legal moves for MY hand, computed from the public view (server still enforces).
+function legalKeys() {
+  if (!view || view.phase !== 'trick') return new Set()
+  if (view.players[view.activeIndex] !== view.me) return new Set()
+  const k = (c) => `${c.suit}:${c.rank}`
+  if (view.trickSuit === null) return new Set(view.hand.map(k)) // leading: play anything
+  const hasSuit = view.hand.some((c) => c.suit === view.trickSuit)
+  const allowed = view.hand.filter((c) => (hasSuit ? c.suit === view.trickSuit : true))
+  return new Set(allowed.map(k))
+}
+
+// -------- game --------
+function renderGame() {
+  if (!view) return
+  $('#view-lobby').classList.add('hid')
+  $('#view-game').classList.remove('hid')
+  $('#gCode').textContent = room?.code ?? ''
+  $('#handNum').textContent = view.handsPlayed + 1
+
+  // seats
+  $('#seats').innerHTML = view.players
+    .map((pid, i) => {
+      const p = room?.players.find((x) => x.id === pid)
+      const active = view.phase !== 'game_over' && i === view.activeIndex
+      const isMe = pid === view.me
+      const disc = p?.disconnected ? ' <span class="muted">(away)</span>' : ''
+      const botBadge = p?.isBot ? ' <span class="muted">🤖</span>' : ''
+      const pile = (view.piles[pid] || []).map(cardEl).map((e) => e.outerHTML).join('')
+      const scoreVal = view.scores[pid] ?? 0
+      const risk = scoreVal > 34 && view.phase !== 'game_over' ? ' <span style="color:var(--bad)">⚠</span>' : ''
+      return `<div class="seat ${active ? 'active' : ''}">\n        <span class="score">${scoreVal}${risk}</span>\n        <span class="nm">${isMe ? '▶ ' : ''}${nameOf(pid)}</span>${botBadge}${disc}\n        <div class="pile">${pile}</div>\n      </div>`
+    })
+    .join('')
+
+  // trick
+  const trick =
+    view.currentTrick.length === 0
+      ? '<span class="muted">new trick — lead anything</span>'
+      : view.currentTrick
+          .map((t) => `${cardEl(t.card).outerHTML}<div class="who">${nameOf(t.playerId)}</div>`)
+          .map((h) => `<div class="play">${h}</div>`)
+          .join('')
+  $('#trick').innerHTML = trick
+
+  // hand — build DOM nodes with listeners (outerHTML would discard them)
+  const handEl = $('#hand')
+  handEl.innerHTML = ''
+  const legal = legalKeys()
+  for (const c of [...view.hand].sort((a, b) => a.suit - b.suit || a.rank - b.rank)) {
+    const el = cardEl(c)
+    const ok = legal.has(`${c.suit}:${c.rank}`)
+    el.classList.add(ok ? 'legal' : 'illegal')
+    if (ok) el.addEventListener('click', () => socket.emit('game:play-card', { suit: c.suit, rank: c.rank }))
+    handEl.appendChild(el)
+  }
+
+  // history log
+  const logEl = $('#log')
+  if (logEl) {
+    const hist = view.history || []
+    logEl.innerHTML = hist.slice(-12).map((h) => `<span>${h}</span>`).join(' · ') || '<span class="muted">—</span>'
+  }
+
+  // status + winner
+  const banner = $('#banner')
+  if (view.phase === 'game_over') {
+    const won = view.winnerId === view.me
+    banner.className = 'banner ' + (won ? 'win' : '')
+    const wScore = view.scores[view.winnerId]
+    banner.textContent = won
+      ? 'YOU win at ' + wScore + ' — the closest under 40'
+      : nameOf(view.winnerId) + ' wins at ' + wScore + ' — everyone else crossed 40'
+    banner.classList.remove('hid')
+  } else {
+    banner.classList.add('hid')
+  }
+  const st = $('#status')
+  const actor = view.players[view.activeIndex]
+  if (view.phase === 'trick') {
+    const meTurn = actor === view.me
+    st.className = meTurn ? 'you' : 'muted'
+    st.textContent = view.trickSuit === null
+      ? (meTurn ? 'You lead. ' : nameOf(actor) + ' leads. ') + 'Trick ' + (view.trickCount + 1)
+      : (meTurn ? 'Your turn — must follow ' + SUIT[view.trickSuit].l : nameOf(actor) + "'s turn") +
+        ' · trick ' + (view.trickCount + 1)
+  } else if (view.phase === 'hand_over') st.textContent = 'Hand scored — dealer rolls again…'
 }
 
 function render() {
-  const room = currentRoom
-  const inRoom = !!room && room.players.some((p) => p.id === meId)
-  $('screen-lobby').classList.toggle('hidden', inRoom)
-  $('screen-room').classList.toggle('hidden', !(inRoom && room.phase === 'LOBBY'))
-  $('screen-game').classList.toggle('hidden', !(inRoom && room.phase !== 'LOBBY'))
-  if (!inRoom || !room) return
+  if (view) renderGame()
+  else renderLobby()
+}
 
-  if (room.phase === 'LOBBY') {
-    $('room-code').textContent = room.code
-    $('room-count').textContent = `${room.players.length} player(s)`
-    const list = $('player-list')
-    list.innerHTML = ''
-    for (const p of room.players) {
-      const li = document.createElement('li')
-      li.textContent = p.name + (p.isBot ? ' (bot)' : '') + (p.id === meId ? ' — you' : '')
-      if (p.id === meId) li.classList.add('you')
-      list.appendChild(li)
+// -------- wiring --------
+function boot() {
+  socket = io()
+  socket.on('connect', () => {
+    if (seat && !seat._used && seat.token) {
+      seat._used = true
+      socket.emit('room:reconnect', { token: seat.token })
     }
-    $('btn-start').disabled = room.players.length < (room.minPlayers || 2)
-  }
+  })
+  socket.on('player:self', (d) => {
+    seat = { playerId: d.playerId, token: d.reconnectToken }
+    try { localStorage.setItem('schaden-seat', JSON.stringify(seat)) } catch {}
+  })
+  socket.on('room:state', (r) => { room = r; render() })
+  socket.on('player:joined', (d) => {
+    if (room && d && Array.isArray(d.allPlayers)) room.players = d.allPlayers
+    render()
+  })
+  socket.on('game:state', (v) => { view = v; render() })
+  socket.on('game:over', (v) => { view = v; render() })
+  socket.on('error', (d) => toast(d.message || 'Error'))
+
+  $('#create').addEventListener('click', () => {
+    socket.emit('room:create', { playerName: $('#name').value.trim() || 'Player' })
+  })
+  $('#join').addEventListener('click', () => {
+    socket.emit('room:join', {
+      code: $('#code').value.trim().toUpperCase(),
+      playerName: $('#joinName').value.trim() || 'Player',
+    })
+  })
+  $('#copyCode').addEventListener('click', () => {
+    navigator.clipboard?.writeText(room?.code || '')
+    toast('code copied')
+  })
+  $('#start').addEventListener('click', () => socket.emit('game:start'))
+  $('#restart').addEventListener('click', () => socket.emit('game:restart'))
+  $('#leave').addEventListener('click', () => socket.emit('room:leave'))
+  const addBot = (d) => socket.emit('room:add-bot', { difficulty: d })
+  $('#addBotEasy')?.addEventListener('click', () => addBot('easy'))
+  $('#addBotMed')?.addEventListener('click', () => addBot('medium'))
+  $('#addBotHard')?.addEventListener('click', () => addBot('hard'))
+  $('#removeBot')?.addEventListener('click', () => socket.emit('room:remove-bot'))
 }
 
-function renderGame(state) {
-  if (!state) return
-  const active = state.players[state.currentPlayerIndex]
-  $('game-turn').textContent = state.phase === 'GAME_OVER'
-    ? `Game over — ${state.players.find((p) => p.id === state.winnerId)?.name ?? '?'} wins`
-    : `${active?.name ?? '?'}'s turn (turn ${state.turnCount + 1})`
-  $('game-scores').textContent = state.players.map((p) => `${p.name}: ${p.score}`).join('  ·  ')
-  const log = $('game-log')
-  log.innerHTML = ''
-  for (const entry of state.log) {
-    const div = document.createElement('div')
-    div.textContent = entry.text
-    log.appendChild(div)
-  }
-  log.scrollTop = log.scrollHeight
-  $('btn-end-turn').classList.toggle('hidden', state.phase !== 'PLAYING')
-  $('btn-end-turn').disabled = state.phase !== 'PLAYING' || active?.id !== meId
-  $('btn-again').classList.toggle('hidden', state.phase !== 'GAME_OVER')
-}
+// restore a seat from a previous visit
+try {
+  const s = localStorage.getItem('schaden-seat')
+  if (s) seat = JSON.parse(s)
+} catch {}
 
-// ── socket events ─────────────────────────────────────────────────────────
-socket.on('room:state', (room) => {
-  currentRoom = room
-  render()
-})
-
-socket.on('player:joined', ({ allPlayers }) => {
-  if (currentRoom) currentRoom.players = allPlayers
-  render()
-})
-
-socket.on('player:self', ({ playerId, reconnectToken }) => {
-  meId = playerId
-  localStorage.setItem(TOKEN_KEY, reconnectToken)
-  render()
-})
-
-socket.on('game:state', (state) => renderGame(state))
-socket.on('game:over', (state) => renderGame(state))
-socket.on('error', (data) => showToast(data.message))
-
-// ── actions ───────────────────────────────────────────────────────────────
-$('btn-create').onclick = () => {
-  const name = $('player-name').value.trim() || 'Player 1'
-  socket.emit('room:create', { playerName: name })
-}
-$('btn-join').onclick = () => {
-  const name = $('player-name').value.trim() || 'Player 1'
-  const code = $('join-code').value.trim().toUpperCase()
-  if (!code) return showToast('Enter a room code')
-  socket.emit('room:join', { code, playerName: name })
-}
-$('btn-start').onclick = () => socket.emit('game:start')
-$('btn-end-turn').onclick = () => socket.emit('game:end-turn')
-$('btn-again').onclick = () => socket.emit('game:restart')
-$('btn-leave').onclick = () => { socket.emit('room:leave'); currentRoom = null; meId = null; localStorage.removeItem(TOKEN_KEY); render() }
-$('btn-copy').onclick = () => {
-  if (!currentRoom) return
-  navigator.clipboard.writeText(`${location.origin}?code=${currentRoom.code}`).then(
-    () => showToast('Link copied — open in another tab and join'),
-    () => showToast('Copy failed'),
-  )
-}
-
-// Reconnect on load using the stored token — 3s timeout guards stale tokens
-if (stored) {
-  socket.emit('room:reconnect', { token: stored })
-  setTimeout(() => {
-    if (!currentRoom) localStorage.removeItem(TOKEN_KEY)
-  }, 3000)
-}
+boot()

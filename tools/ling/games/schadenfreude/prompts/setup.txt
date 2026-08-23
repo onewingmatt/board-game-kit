@@ -1,0 +1,20 @@
+You are writing ONE TypeScript module compiled with tsc --strict. EVERY function must be declared with the literal keyword `export function`. Two rules that split a passing build from a failing one: (1) every exported symbol must match the exact name below, (2) never invent a player model — containers are keyed by player STRING id.
+
+IMPORT the shared constants with their real names from './types.js':
+`import { SUITS, RANKS, POINT_VALUES } from './types.js'`
+(the module ./types.js already exports them — use those, do not redefine.)
+
+FIXED SHAPES (in ./types.js; refer to them by type-only import):
+`import type { Card, SchadenfreudeState, Rng } from './types.js'`
+
+Rng = () => number. Card = { suit: 0|1|2|3; rank: number }. SchadenfreudeState has: players:string[], scores/piles/hands: Record<string,...>, currentTrick, trickSuit, trickLeader, activeIndex, trickCount, handsPlayed, winnerId, phase, history.
+
+IMPLEMENT exactly these FOUR exported functions:
+- `export function cardPoints(card: Card): number`  -> POINT_VALUES[card.rank].
+- `export function buildDeck(): Card[]`  -> all 40 cards (SUITS x RANKS).
+- `export function newGame(players: string[], rng: Rng): SchadenfreudeState`  -> Fisher-Yates shuffle a fresh buildDeck() using ONLY rng; deal Math.floor(40/players.length) to each id; scores/piles/hands as {} then filled per id; currentTrick=[]; trickSuit=null; trickLeader=players[0]; activeIndex=0; trickCount=0; handsPlayed=0; winnerId=null; phase='trick'; history=['Game start'].
+- `export function dealNextHand(s: SchadenfreudeState, rng: Rng): SchadenfreudeState`  -> ONLY valid when s.phase==='hand_over' (else return s). Re-deal a fresh shuffled deck the same way, keyed by s.players, but CARRY s.scores and s.handsPlayed and s.players into the new state; pile/currentTrick reset; trickLeader = s.players[s.handsPlayed % s.players.length]; activeIndex = its index; phase='trick'.
+
+Pure/immutable: build new objects, never mutate inputs or reuse the shuffled deck across calls. Only randomness via rng().
+
+OUTPUT: begin directly with `import type { ... }` — NO language label line, NO code fences, NO commentary. Emit the module verbatim.

@@ -37,7 +37,7 @@ export function createRoom(playerName: string): Room {
     players: [player],
     phase: 'LOBBY',
     createdAt: Date.now(),
-    minPlayers: 2,
+    minPlayers: 3, // Schadenfreude is a 3-5 player game
     game: null,
   }
   rooms.set(room.code, room)

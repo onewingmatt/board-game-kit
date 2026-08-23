@@ -9,7 +9,7 @@
     "start": "tsx server/index.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "flow": "node test/flow.mjs"
+    "e2e:schaden": "node test/e2e-schadenfreude.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.0",

@@ -1,0 +1,32 @@
+You are writing ONE JavaScript module that a browser loads directly. It has NO sockets, NO networking, NO timers, NO side effects — it is a pure presentation helper: given data, it returns HTML STRINGS. A separate glue file already handles sockets and DOM injection; you only RETURN strings. A human will run `node --check` on your output, then use `window.SchadenUI`.
+
+Expose ONE global object, not a module:
+window.SchadenUI = {
+  cardHTML(card),
+  lobbyHTML(room),
+  gameHTML(view, room, legalSet)
+}
+
+VIEW SHAPE (exact field names):
+{ players: string[], scores: Record<string,number>, piles: Record<string,[{suit:0|1|2|3,rank:number}]>, currentTrick:[{playerId, card:{suit,rank}}], trickSuit:0|1|2|3|null, trickLeader:string|null, activeIndex:number, trickCount:number, handsPlayed:number, winnerId:string|null, phase:'trick'|'hand_over'|'game_over', me:string, hand:[{suit,rank}], history:string[] }
+
+ROOM SHAPE: { code:string, players:[{id,name,socketId,isBot,disconnected,reconnectToken}], phase:'LOBBY'|'PLAYING'|'GAME_OVER', minPlayers:number }
+
+FUNCTIONS:
+
+cardHTML(card) -> a single card chip as an HTML string. Suit is colour-blind safe: each suit uses a distinct GLYPH + LETTER first (♠S ♥H ◆D ♣C), colour secondary. Show rank as a number. Ranks 1,2,3 are "bombs" — tint them distinctly (e.g. red/orange) to read as negative. Include data-suit and data-rank attributes. Classes: "card s0/s1/s2/s3" plus "bomb" when rank<=3.
+
+lobbyHTML(room) -> an HTML string for the lobby: the room code shown prominently, a live list of joined seats (name each; mark disconnected), and a "Start game" button element that is disabled when room.players.length < room.minPlayers with a hint "need 3-5 players". Include a "copy code" button. Use class hooks: #roomCodeSpan, .seat, #startGameBtn, #copyCodeBtn.
+
+gameHTML(view, room, legalSet) -> an HTML string for the whole game screen. legalSet is a JAVASCRIPT Set of "suit:rank" strings of cards the current viewer may play (the glue already computed it). Build:
+- A seats area, one panel per view.players id, each showing: player name (look up from room.players by id, fallback to the id), view.scores[id], and view.piles[id] rendered as small cardHTML chips. Highlight the seat whose index === view.activeIndex (class "active"). Mark the viewer's own seat (view.me) with a "▶". Mark disconnected room players "(away)".
+- A trick area listing view.currentTrick as played cards with the player name under each. If empty, show "lead anything".
+- A "Your hand" area: view.hand sorted ascending, rendered as cardHTML chips. Each card gets class "legal" if legalSet.has("suit:rank") else "illegal" (dim + not clickable). Cards must carry data-suit and data-rank attributes so the glue can attach click handlers.
+- A status line: if phase==='trick': leading (trickSuit===null) vs "must follow <suit letter>" vs whose turn; if it is the viewer's turn add a clear "YOUR TURN" emphasis. Use trickCount+1 for the trick number.
+- A winner banner when phase==='game_over' naming view.winnerId's name and view.scores[view.winnerId]; emphase "YOU WIN" if winnerId===view.me.
+- "Hand N" label using view.handsPlayed+1, and room code from room.code.
+Dark, clean theme. All card rendering uses cardHTML. Escape any player name inserted into HTML.
+
+Restrictions: ONLY return strings; never call document, never attach listeners, never declare the view/room yourself. Use template literals. Keep it under ~180 lines. Must pass `node --check` with no syntax errors.
+
+OUTPUT: ONLY the module source, starting with `window.SchadenUI = {`, no code fences, no commentary.

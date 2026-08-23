@@ -1,0 +1,30 @@
+You are writing ONE TypeScript module that must compile with tsc --strict. Implement exactly ONE function. The STATE shape is fixed and record-based (strings key the maps) — do not invent a different player model.
+
+FIXED SHAPES:
+interface Card { suit: 0|1|2|3; rank: number }
+interface SchadenfreudeState {
+  players: string[]
+  scores: Record<string, number>
+  piles: Record<string, Card[]>
+  hands: Record<string, Card[]>
+  currentTrick: { playerId: string; card: Card }[]
+  trickSuit: 0|1|2|3 | null
+  trickLeader: string | null
+  activeIndex: number
+  trickCount: number
+  handsPlayed: number
+  winnerId: string | null
+  phase: 'trick' | 'hand_over' | 'game_over'
+  history: string[]
+}
+POINT_VALUES: Record<number, number> with rank 1,2,3 = -3 and ranks 4..10 = themselves.
+
+FUNCTION scoreHand(s: SchadenfreudeState): SchadenfreudeState:
+- If s.phase !== 'hand_over' return s (same object).
+- Build new scores: for each player id in s.players, ADD the sum of POINT_VALUES over every card in s.piles[id] to that id's existing s.scores[id].
+- handsPlayed += 1 (in a new state).
+- If any player's score > 40: phase='game_over'. winnerId = the player id with the HIGHEST score among those <= 40; if EVERY player is > 40, winnerId = the player id with the LOWEST score. Ties go to whichever appears EARLIER in s.players.
+- Else: keep phase 'hand_over' (more hands may come) but carry the updated scores.
+- Immutable: build a new state object; never mutate s or nested maps.
+
+OUTPUT: ONLY the TypeScript module, verbatim, no code fences, no commentary.

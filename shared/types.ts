@@ -9,6 +9,7 @@ export interface Player {
   name: string
   socketId: string | null   // null while disconnected, kept for reconnection
   isBot: boolean
+  difficulty?: 'easy' | 'medium' | 'hard'
   disconnected: boolean
   reconnectToken: string
 }
@@ -24,18 +25,27 @@ export interface Room {
   game: unknown | null
 }
 
-export interface GameState {
-  players: { id: string; name: string; score: number }[]
-  currentPlayerIndex: number
-  turnCount: number
-  log: GameLogEntry[]
-  phase: Phase
-  winnerId: string | null
-}
+export type Suit = 0 | 1 | 2 | 3
+export interface Card { suit: Suit; rank: number }
 
-export interface GameLogEntry {
-  ts: number          // stamped ENGINE-side, not client-side (reconnect-safe)
-  text: string
+// Schadenfreude wire type: the REDACTED view each client receives. Hands are
+// private — a socket only ever sees its OWN hand; piles/trick/scores are public
+// (won cards lie open, that is the game's drama).
+export interface SchadenfreudeView {
+  players: string[]                       // seat order (player ids)
+  scores: Record<string, number>
+  piles: Record<string, Card[]>           // everyone's won piles (public)
+  currentTrick: { playerId: string; card: Card }[]
+  trickSuit: Suit | null
+  trickLeader: string | null
+  activeIndex: number
+  trickCount: number
+  handsPlayed: number
+  winnerId: string | null
+  phase: 'trick' | 'hand_over' | 'game_over'
+  me: string                              // viewing player id
+  hand: Card[]                            // ONLY this socket's hand
+  history: string[]
 }
 
 // Socket event contract. Keep every event here so server handlers and
@@ -45,8 +55,8 @@ export interface ServerToClientEvents {
   'player:joined': (player: Player, allPlayers: Player[]) => void
   'player:self': (data: { playerId: string; reconnectToken: string }) => void
   'error': (data: { message: string }) => void
-  'game:state': (state: GameState) => void
-  'game:over': (state: GameState) => void
+  'game:state': (state: SchadenfreudeView) => void
+  'game:over': (state: SchadenfreudeView) => void
 }
 
 export interface ClientToServerEvents {
@@ -54,7 +64,9 @@ export interface ClientToServerEvents {
   'room:join': (data: { code: string; playerName: string }) => void
   'room:leave': () => void
   'room:reconnect': (data: { token: string }) => void
+  'room:add-bot': (data: { difficulty?: 'easy' | 'medium' | 'hard' }) => void
+  'room:remove-bot': () => void
   'game:start': () => void
-  'game:end-turn': () => void
+  'game:play-card': (card: Card) => void
   'game:restart': () => void
 }
