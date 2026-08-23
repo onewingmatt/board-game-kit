@@ -18,20 +18,20 @@
   h1 { font-family: 'Cinzel', serif; font-size: 28px; letter-spacing: 0.06em; margin: 0; color: var(--accent-2); text-shadow: 0 2px 16px rgba(201,168,106,0.25); }
   .subtitle { font-family: 'Cinzel', serif; font-size: 10px; letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; margin: 2px 0 6px; }
   .tag { color: var(--dim); font-size: 12.5px; border-left: 2px solid var(--accent); padding-left: 10px; margin: 8px 0 14px; }
-  /* cards — castle suite: parchment with suit color accent */
+  /* cards — castle suite: light parchment with a coloured suit accent */
   .card { display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 1px; min-width: 52px; height: 72px; padding: 6px 6px 10px; border-radius: 10px;
-    border: 1px solid var(--line); background: linear-gradient(180deg, #242735 0%, #1c1e26 100%);
-    font-weight: 800; font-size: 20px; position: relative; box-shadow: 0 2px 10px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06); }
+    border: 1px solid #c9bfa6; background: linear-gradient(180deg, #f5efe0 0%, #e8dfca 100%);
+    font-weight: 800; font-size: 20px; position: relative; box-shadow: 0 2px 10px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.7); }
   .card .r { font-size: 18px; line-height: 1; font-family: 'Cinzel', serif; }
   .card .g { font-size: 16px; line-height: 1; }
-  .card .l { font-size: 8px; letter-spacing: 0.08em; color: var(--dim); position: absolute; bottom: 4px; }
+  .card .l { font-size: 8px; letter-spacing: 0.08em; color: #7a715e; position: absolute; bottom: 4px; }
   .card .suit-bar { position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: 10px 10px 0 0; }
-  .s0 .suit-bar { background: #3aa58a; } .s1 .suit-bar { background: #d94f6b; } .s2 .suit-bar { background: #4a86e8; } .s3 .suit-bar { background: #9d7ad6; }
-  .s0 .r, .s0 .g { color: #3aa58a; } .s1 .r, .s1 .g { color: #e85d7a; } .s2 .r, .s2 .g { color: #5a9cf0; } .s3 .r, .s3 .g { color: #a88ae8; }
-  .card.bomb { background: linear-gradient(180deg, #2e1c1c 0%, #231414 100%); border-color: #5a2a2a; }
-  .card.bomb .r { color: #ff6b6b; }
-  .card.bomb::after { content: '−3'; position: absolute; top: 4px; right: 5px; font-size: 8px; font-weight: 700; color: #ff6b6b; background: rgba(255,107,107,0.15); padding: 1px 4px; border-radius: 4px; }
+  .s0 .suit-bar { background: #1f7a61; } .s1 .suit-bar { background: #b33a4a; } .s2 .suit-bar { background: #2a5fb0; } .s3 .suit-bar { background: #7a4fa8; }
+  .s0 .r, .s0 .g { color: #1f7a61; } .s1 .r, .s1 .g { color: #b33a4a; } .s2 .r, .s2 .g { color: #2a5fb0; } .s3 .r, .s3 .g { color: #7a4fa8; }
+  .card.bomb { background: linear-gradient(180deg, #f6e6dc 0%, #ecd0c2 100%); border-color: #c98070; }
+  .card.bomb .r { color: #b33a4a; }
+  .card.bomb::after { content: '−3'; position: absolute; top: 4px; right: 5px; font-size: 8px; font-weight: 700; color: #b33a4a; background: rgba(179,58,74,0.14); padding: 1px 4px; border-radius: 4px; }
   .hand .card { cursor: pointer; transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s; }
   .hand .card.legal { border-color: var(--good); }
   .hand .card.legal:hover { transform: translateY(-6px) scale(1.02); box-shadow: 0 8px 20px rgba(0,0,0,0.5), 0 0 0 1px var(--good); }
@@ -48,6 +48,18 @@
   button.ghost:hover { background: rgba(255,255,255,0.1); border-color: #3a3e4d; }
   .seat { border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; flex: 1 1 170px; min-width: 160px; background: rgba(20,22,28,0.7); }
   .seat.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 14px rgba(201,168,106,0.22); }
+  .seat.pulse { animation: seatPulse 1.2s ease; box-shadow: 0 0 0 1px var(--good), 0 0 20px rgba(111,191,122,0.45); }
+  @keyframes seatPulse { 0% { transform: scale(1); } 25% { transform: scale(1.05); } 100% { transform: scale(1); } }
+  .score.flash { animation: scoreFlash 0.9s ease; color: var(--good); }
+  @keyframes scoreFlash { 0% { color: #fff; transform: scale(1.35); } 100% { color: var(--accent); transform: scale(1); } }
+  .feed { margin-top: 12px; padding: 8px 12px; min-height: 24px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .feed .fe { font-size: 12.5px; color: var(--tx); background: rgba(0,0,0,0.22); padding: 3px 9px; border-radius: 20px; white-space: nowrap; animation: feedIn 0.25s ease; }
+  .feed .fe .evc { margin-right: 4px; opacity: .75; }
+  .feed .fe.play { border-left: 2px solid #4a86e8; }
+  .feed .fe.trick { border-left: 2px solid var(--good); }
+  .feed .fe.score { border-left: 2px solid var(--accent); }
+  .feed .fe.bust { border-left: 2px solid var(--bad); color: #ffd7d7; }
+  @keyframes feedIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
   .seat .nm { font-weight: 700; font-size: 13px; }
   .score { float: right; color: var(--accent); font-weight: 800; font-family: 'Cinzel', serif; }
   .pile { margin-top: 7px; min-height: 24px; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -118,6 +130,7 @@
         <button id="leave" class="ghost">Leave</button>
       </div>
     </div>
+    <div class="feed pane" id="feed"></div>
     <div class="row" id="seats" style="margin-top:10px"></div>
     <div class="pane" style="margin-top:12px">
       <div id="status" class="muted">—</div>

@@ -15,6 +15,11 @@ let socket
 let seat = null // { playerId, token } persisted for reconnect
 let room = null
 let view = null // SchadenfreudeView
+let prevView = null // previous game view, for event diffing
+let feed = [] // live "what happened" strip (newest first)
+let pulseSeat = { id: null, until: 0 } // seat to pulse on trick win
+let flashMap = {} // playerId -> ms-epoch to flash their score
+const FEED_MAX = 8
 
 function cardEl(card) {
   const s = SUIT[card.suit]
@@ -38,6 +43,107 @@ function fmtLog(line) {
     .replace(/p[0-9a-f]{8}/g, (m) => nameOf(m))
     .replace(/([0-3]):([0-9]+)/g, (_, suit, rank) => SUIT[+suit].g + rank)
   return s
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+// ---- synthesized sound (no asset files) ----
+let audioCtx = null
+function ac() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)() } catch { return null }
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume()
+  return audioCtx
+}
+// start audio on first user gesture (autoplay policy)
+function armAudio() {
+  const c = ac()
+  if (!c) return
+  const resume = () => { c.resume() }
+  document.addEventListener('pointerdown', resume, { once: true })
+  document.addEventListener('keydown', resume, { once: true })
+}
+function blip(freq, when, dur, type, gain) {
+  const c = ac()
+  if (!c) return
+  const t0 = c.currentTime + when
+  const osc = c.createOscillator()
+  const g = c.createGain()
+  osc.type = type || 'sine'
+  osc.frequency.value = freq
+  g.gain.setValueAtTime(gain || 0.05, t0)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  osc.connect(g).connect(c.destination)
+  osc.start(t0)
+  osc.stop(t0 + dur + 0.02)
+}
+function sndPlay() { blip(520, 0, 0.09, 'triangle', 0.06) }      // a card lands
+function sndWin() { blip(392, 0, 0.12, 'sine', 0.07); blip(587, 0.11, 0.18, 'sine', 0.07) } // trick won (G->D)
+function sndBust() { blip(196, 0, 0.4, 'sawtooth', 0.06); blip(147, 0.28, 0.45, 'sawtooth', 0.05) } // doom
+function sndHand() { blip(523, 0, 0.1, 'sine', 0.06); blip(784, 0.12, 0.14, 'sine', 0.06) } // hand scored
+
+// ---- live event feed ----
+function pushFeed(cls, html) {
+  feed.unshift({ cls, html, t: Date.now() })
+  if (feed.length > FEED_MAX) feed.length = FEED_MAX
+}
+function renderFeed() {
+  const el = $('#feed')
+  if (!el) return
+  el.innerHTML = feed.map((f) => `<span class="fe ${f.cls}">${f.html}</span>`).join('')
+}
+
+// Diff prev vs next game view -> a list of events: what just HAPPENED.
+function diffEvents(p, n) {
+  const evs = []
+  if (!p || p.phase !== 'trick') return evs
+  // a new play(s) landed this tick
+  const prevN = p.currentTrick ? p.currentTrick.length : 0
+  if (n.currentTrick.length > prevN) {
+    const newest = n.currentTrick.slice(prevN)
+    for (const t of newest) {
+      const who = nameOf(t.playerId)
+      const card = `${SUIT[t.card.suit].g}${t.card.rank}`
+      evs.push({ kind: 'play', html: `<b>${esc(who)}</b> plays ${card}` })
+    }
+  }
+  // a trick resolved: the current trick had plays last tick and is now empty
+  // (a resolved trick clears currentTrick and sets lastTrick; winner may repeat)
+  if (n.currentTrick.length === 0 && (p.currentTrick.length > 0) && n.lastTrick) {
+    const winner = nameOf(n.lastTrick.winnerId)
+    evs.push({ kind: 'trick', html: `<b>${esc(winner)}</b> takes the trick` })
+  }
+  // scoring / busts
+  if (n.phase === 'hand_over' || n.phase === 'game_over') {
+    for (const pid of n.players) {
+      const before = (p.scores && p.scores[pid]) ?? 0
+      const after = (n.scores && n.scores[pid]) ?? 0
+      if (after !== before) {
+        const who = nameOf(pid)
+        if (after > 40) evs.push({ kind: 'bust', html: `<b>${esc(who)}</b> crosses 40 at <b>${after}</b>` })
+        else evs.push({ kind: 'score', html: `<b>${esc(who)}</b> now <b>${after}</b>`, pid, delta: after - before })
+      }
+    }
+  }
+  return evs
+}
+
+// Apply events: feed them, pulse/seats, play sounds.
+function consume(evs) {
+  const now = Date.now()
+  let trickWin = false
+  for (const e of evs) {
+    if (e.kind === 'play') { pushFeed('play', '<span class="evc">♣</span>' + e.html); sndPlay() }
+    else if (e.kind === 'trick') { pushFeed('trick', '<span class="evc">◆</span>' + e.html); sndWin(); trickWin = true }
+    else if (e.kind === 'score') { pushFeed('score', '<span class="evc">+</span>' + e.html); flashMap[e.pid] = now + 900 }
+    else if (e.kind === 'bust') { pushFeed('bust', '<span class="evc">⚠</span>' + e.html); sndBust() }
+  }
+  if (trickWin && view && view.lastTrick) {
+    pulseSeat = { id: view.lastTrick.winnerId, until: now + 1400 }
+  }
 }
 
 function toast(msg, ms = 2600) {
@@ -84,7 +190,9 @@ function renderGame() {
   $('#gCode').textContent = room?.code ?? ''
   $('#handNum').textContent = view.handsPlayed + 1
 
-  // seats
+  // seats — pulse the seat that just won a trick, flash a score that just grew
+  const now = Date.now()
+  const pulseId = pulseSeat.id && now < pulseSeat.until ? pulseSeat.id : null
   $('#seats').innerHTML = view.players
     .map((pid, i) => {
       const p = room?.players.find((x) => x.id === pid)
@@ -95,9 +203,12 @@ function renderGame() {
       const pile = (view.piles[pid] || []).map(cardEl).map((e) => e.outerHTML).join('')
       const scoreVal = view.scores[pid] ?? 0
       const risk = scoreVal > 34 && view.phase !== 'game_over' ? ' <span style="color:var(--bad)">⚠</span>' : ''
-      return `<div class="seat ${active ? 'active' : ''}">\n        <span class="score">${scoreVal}${risk}</span>\n        <span class="nm">${isMe ? '▶ ' : ''}${nameOf(pid)}</span>${botBadge}${disc}\n        <div class="pile">${pile}</div>\n      </div>`
+      const pulseCls = pulseId === pid ? ' pulse' : ''
+      const flashCls = (flashMap[pid] ?? 0) > now ? ' flash' : ''
+      return `<div class="seat ${active ? 'active' : ''}${pulseCls}">\n        <span class="score${flashCls}">${scoreVal}${risk}</span>\n        <span class="nm">${isMe ? '▶ ' : ''}${nameOf(pid)}</span>${botBadge}${disc}\n        <div class="pile">${pile}</div>\n      </div>`
     })
     .join('')
+  renderFeed()
 
   // trick
   const trick =
@@ -186,9 +297,22 @@ function boot() {
     if (room && d && Array.isArray(d.allPlayers)) room.players = d.allPlayers
     render()
   })
-  socket.on('game:state', (v) => { view = v; render() })
-  socket.on('game:over', (v) => { view = v; render() })
+  socket.on('game:state', (v) => {
+    const evs = diffEvents(prevView, v)
+    view = v
+    prevView = v
+    consume(evs)
+    render()
+  })
+  socket.on('game:over', (v) => {
+    const evs = diffEvents(prevView, v)
+    view = v
+    prevView = v
+    consume(evs)
+    render()
+  })
   socket.on('error', (d) => toast(d.message || 'Error'))
+  armAudio()
 
   $('#create').addEventListener('click', () => {
     socket.emit('room:create', { playerName: $('#name').value.trim() || 'Player' })
@@ -203,8 +327,8 @@ function boot() {
     navigator.clipboard?.writeText(room?.code || '')
     toast('code copied')
   })
-  $('#start').addEventListener('click', () => socket.emit('game:start'))
-  $('#restart').addEventListener('click', () => socket.emit('game:restart'))
+  $('#start').addEventListener('click', () => { feed = []; prevView = null; socket.emit('game:start') })
+  $('#restart').addEventListener('click', () => { feed = []; prevView = null; socket.emit('game:restart') })
   $('#leave').addEventListener('click', () => socket.emit('room:leave'))
   const addBot = (d) => socket.emit('room:add-bot', { difficulty: d })
   $('#addBotEasy')?.addEventListener('click', () => addBot('easy'))
