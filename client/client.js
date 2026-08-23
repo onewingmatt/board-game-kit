@@ -268,15 +268,7 @@ function renderGame() {
     banner.classList.add('hid')
   }
   const st = $('#status')
-  const actor = view.players[view.activeIndex]
-  if (view.phase === 'trick') {
-    const meTurn = actor === view.me
-    st.className = meTurn ? 'you' : 'muted'
-    st.textContent = view.trickSuit === null
-      ? (meTurn ? 'You lead. ' : nameOf(actor) + ' leads. ') + 'Trick ' + (view.trickCount + 1)
-      : (meTurn ? 'Your turn — must follow ' + SUIT[view.trickSuit].l : nameOf(actor) + "'s turn") +
-        ' · trick ' + (view.trickCount + 1)
-  } else if (view.phase === 'hand_over') st.textContent = 'Hand scored — dealer rolls again…'
+  if (st) st.textContent = ''
 }
 
 function render() {
