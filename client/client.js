@@ -274,10 +274,16 @@ function renderGame() {
   const handEl = $('#hand')
   handEl.innerHTML = ''
   const legal = legalKeys()
-  for (const c of [...view.hand].sort((a, b) => a.suit - b.suit || a.rank - b.rank)) {
+  const sortedHand = [...view.hand].sort((a, b) => a.suit - b.suit || a.rank - b.rank)
+  const handKey = sortedHand.map(c=>`${c.suit}:${c.rank}`).join('|')
+  const isNewDeal = handKey !== lastHandKey && view.trickCount===0 && view.currentTrick.length===0
+  if (isNewDeal) lastHandKey = handKey
+  for (let i=0; i<sortedHand.length; i++) {
+    const c = sortedHand[i]
     const el = cardEl(c)
     const ok = legal.has(`${c.suit}:${c.rank}`)
     el.classList.add(ok ? 'legal' : 'illegal')
+    if (isNewDeal) { el.classList.add('dealing'); el.style.animationDelay = `${i*38}ms` }
     if (ok) el.addEventListener('click', () => socket.emit('game:play-card', { suit: c.suit, rank: c.rank }))
     handEl.appendChild(el)
   }
@@ -315,7 +321,10 @@ function renderGame() {
   }
 }
 
+let lastHandKey = ''
 function render() {
+  const app = document.getElementById('app')
+  if (app) app.classList.toggle('lobby-mode', !view)
   if (view) renderGame()
   else renderLobby()
 }
